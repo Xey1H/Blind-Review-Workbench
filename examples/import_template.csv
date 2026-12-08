@@ -1,0 +1,2 @@
+sample_id,question,response_id,response,context,reference_answer,evidence
+S001,请填写医学问题,R01,请填写完整匿名回答,,,

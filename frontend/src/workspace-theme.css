@@ -1,0 +1,41 @@
+/* Workspace reading surfaces are independent of the surrounding wallpaper/theme. */
+.hp-function-header>.hp-workspace-theme{display:flex;align-items:center;gap:3px;margin-left:auto;flex:0 0 auto;padding:3px;border:1px solid rgba(148,163,184,.3);border-radius:6px;background:rgba(var(--hp-card-rgb),.6)}
+.hp-workspace-theme>span{font-size:11px;padding:0 8px;color:var(--hp-secondary)}
+.hp-workspace-theme button{padding:7px 10px;gap:5px;font-size:12px;color:var(--hp-secondary);border:1px solid transparent}
+.hp-workspace-theme button[aria-pressed=true]{background:rgba(var(--hp-cell-rgb),.65);border-color:rgba(148,163,184,.35);color:var(--hp-foreground)}
+.hp-function-header>.hp-function-local{margin-left:0}
+.workspace-dark .feature-content{--ws-bg:#152126;--ws-panel:#1c2a2f;--ws-raised:#24363c;--ws-input:#122025;--ws-text:#e0e9e8;--ws-muted:#a9bdb9;--ws-border:#364a4f;--border:var(--ws-border);--ink:var(--ws-text);--muted:var(--ws-muted);--accent:#81cbb9;--accent-dark:#a3e2d2;--tint:#233e38;--canvas:var(--ws-bg);color-scheme:dark;caret-color:#81cbb9;scrollbar-color:#506a6c var(--ws-bg)}
+.hp-feature-mode.workspace-dark .feature-content{background:var(--ws-bg);color:var(--ws-text);border-color:var(--ws-border)}
+.hp-feature-mode.workspace-dark .feature-content :is(.workbench-heading,.task-toolbar,.pane-header,.rating-footer,.workbench-bottom,.pane-footer,.answer-search){background:var(--ws-panel);border-color:var(--ws-border);color:var(--ws-muted)}
+.hp-feature-mode.workspace-dark .feature-content :is(.form-panel,.metric-editor,.check-row,.reading-pane,.metric-library,.export-list,.empty-state){background:var(--ws-panel);border-color:var(--ws-border);color:var(--ws-text)}
+.hp-feature-mode.workspace-dark .feature-content .source-pane{background:#19262a}
+.hp-feature-mode.workspace-dark .feature-content :is(h1,h2,h3,.markdown,.answer-text,.question-text,.pane-header>span:first-child,.rating-block h3,.markdown h3,.export-list strong){color:var(--ws-text)}
+.hp-feature-mode.workspace-dark .feature-content :is(.muted,.page-heading p,.metric-definition,.material-block h3,.source-bottom,.save-indicator,.metric-en,.metric-index,.definition-input,.rating-number,.rating-block h3>small,.font-tools button,.special-options button,.export-list p,.export-list>button>span,.check-row strong,.checkbox-row,.config-toolbar label,.scheme-options,.annotation-item small){color:var(--ws-muted)}
+.hp-feature-mode.workspace-dark .feature-content :is(input,select,textarea){background:var(--ws-input);border-color:#46605f;color:var(--ws-text);color-scheme:dark;caret-color:#9ddacb}
+.hp-feature-mode.workspace-dark .feature-content :is(input,textarea)::placeholder{color:#a1b5b1;opacity:1}
+.hp-feature-mode.workspace-dark .feature-content :is(input,select,textarea):focus{border-color:#81cbb9;box-shadow:0 0 0 2px #81cbb920}
+.hp-feature-mode.workspace-dark .feature-content input[type=checkbox]{accent-color:#81cbb9}
+.hp-feature-mode.workspace-dark .feature-content button.secondary,.hp-feature-mode.workspace-dark .feature-content .score-options button{background:var(--ws-raised);border-color:#526966;color:var(--ws-text)}
+.hp-feature-mode.workspace-dark .feature-content button.secondary:hover:not(:disabled),.hp-feature-mode.workspace-dark .feature-content .score-options button:hover:not(:disabled){background:#31484d;border-color:#81cbb9}
+.hp-feature-mode.workspace-dark .feature-content .score-options button.picked{background:#254c42;border-color:#81cbb9;color:#c6f2df}
+.hp-feature-mode.workspace-dark .feature-content button.primary{background:#21796b;border-color:#368f7f;color:#fff}
+.hp-feature-mode.workspace-dark .feature-content button.primary:hover:not(:disabled){background:#2b8c7c}
+.hp-feature-mode.workspace-dark .feature-content :is(button.text-button,.special-options button.picked){color:#a8ddcf}
+.hp-feature-mode.workspace-dark .feature-content button.icon-button:hover:not(:disabled),.hp-feature-mode.workspace-dark .feature-content .text-button:hover:not(:disabled),.hp-feature-mode.workspace-dark .feature-content .font-tools button:hover:not(:disabled){background:var(--ws-raised)}
+.hp-feature-mode.workspace-dark .feature-content :is(.badge,.answer-label){background:#2a4139;color:#b9dfc4}
+.hp-feature-mode.workspace-dark .feature-content :is(.notice,.upload-zone){background:#203b36;border-color:#3d6257;color:#c1e5d6}
+.hp-feature-mode.workspace-dark .feature-content :is(.notice.warning,.issue-label,.annotation-item){background:#3b3322;border-color:#685a35;color:#f0d9a0}
+.hp-feature-mode.workspace-dark .feature-content .upload-zone :is(strong,span,small){color:#c1e5d6}
+.hp-feature-mode.workspace-dark .feature-content :is(blockquote,pre){background:var(--ws-input);color:var(--ws-text)}
+.hp-feature-mode.workspace-dark .feature-content :is(.material-block,.rating-block,.annotations,.review-revision,.ai-section,.export-list>button,.table-scroll td,.table-scroll th){border-color:var(--ws-border)}
+.hp-feature-mode.workspace-dark .feature-content th{background:var(--ws-raised);color:var(--ws-text)}
+.hp-feature-mode.workspace-dark .feature-content :is(.metric-library button,.option-editor button,.add-metric){background:var(--ws-input);border-color:var(--ws-border);color:var(--ws-muted)}
+.hp-feature-mode.workspace-dark .feature-content .metric-library button.chosen{background:#254c42;border-color:#649c88;color:#c6f2df}
+.hp-feature-mode.workspace-dark .feature-content :is(.danger-text,button.danger-text){color:#ffb5a9}
+.hp-feature-mode.workspace-dark .feature-content a{color:#9ddacb}
+.hp-feature-mode.workspace-dark .feature-content .required{color:#efbba7}
+.hp-feature-mode.workspace-dark .feature-content mark{background:#776028;color:#fff3ca}
+.hp-feature-mode.workspace-dark .feature-content ::selection{background:#3d7567;color:#fff}
+.hp-feature-mode.workspace-dark .feature-content ::-webkit-scrollbar-track{background:var(--ws-bg)}
+.hp-feature-mode.workspace-dark .feature-content ::-webkit-scrollbar-thumb{background:#506a6c}
+@media(max-width:650px){.hp-function-header>.hp-workspace-theme{margin-left:0}.hp-workspace-theme>span{font-size:10px}.hp-workspace-theme button{font-size:11px;padding:6px 10px}}

@@ -1,0 +1,297 @@
+/* Homepage remains the visual reference; these shared rules resolve readability
+   and responsive drift across the dashboard and reading workspace. */
+.hp-dashboard {
+  --ui-radius: 7px;
+  --ui-control-height: 38px;
+  --ui-focus: #99e4d4;
+}
+.hp-light { --ui-focus: #17695e; }
+.hp-dark {
+  --hp-foreground: #edf2f7;
+  --hp-secondary: #c0cad8;
+  --hp-border: rgba(179, 198, 218, .2);
+}
+.hp-dashboard :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+.hp-dashboard :is(button, a, input, select, textarea) { scroll-margin: 20px; }
+.hp-dashboard .hp-header {
+  padding: 15px 18px;
+  gap: 22px;
+  border: 1px solid var(--hp-border);
+  border-radius: var(--ui-radius);
+  background: rgba(var(--hp-card-rgb), .72);
+  backdrop-filter: blur(12px);
+}
+.hp-resource { font-size: 11px; line-height: 1.65; }
+.hp-resource>div { min-width: 88px; }
+.hp-clock strong { font-size: 18px; font-weight: 600; }
+.hp-clock span { font-size: 11px; }
+.hp-header-settings { min-width: 38px; min-height: 38px; }
+.hp-titlebar { margin: 26px 0 24px; }
+.hp-titlebar h1 { font-size: 25px; line-height: 1.45; letter-spacing: -.02em; }
+.hp-titlebar>div:first-child>span { font-size: 11px; }
+.hp-title-actions { gap: 7px; }
+.hp-title-actions button { min-height: 36px; min-width: 34px; font-size: 12px; }
+.hp-title-actions .hp-create { padding: 9px 13px; font-size: 12px; }
+.hp-dark :is(.hp-titlebar h1, .hp-titlebar>div:first-child>span, .hp-group-heading h2, .hp-group-heading>span, .hp-footer>span) {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .9);
+}
+.hp-group-heading { margin-bottom: 13px; }
+.hp-group-heading h2 { font-size: 18px; font-weight: 600; }
+.hp-group-heading>span { font-size: 11px; }
+.hp-group-toggle { min-height: 32px; }
+.hp-group-handle { min-width: 32px; min-height: 32px; }
+.hp-service-grid { gap: 14px; }
+.hp-card { border-radius: var(--ui-radius); padding: 9px; }
+.hp-card h3 { font-size: 14px; font-weight: 600; line-height: 1.6; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hp-card p { font-size: 12px; line-height: 1.65; margin-top: 4px; }
+.hp-service-main { min-height: 68px; padding: 9px 7px 14px; gap: 13px; }
+.hp-service-main:has(.hp-status)>div { padding-right: 62px; }
+.hp-status { font-size: 9px; line-height: 1.6; padding: 2px 5px; letter-spacing: .02em; }
+.hp-card-stats>div { padding: 8px 5px; gap: 3px; }
+.hp-card-stats span { font-size: 15px; }
+.hp-card-stats small { font-size: 11px; }
+.hp-project-progress { font-size: 11px; padding-top: 8px; }
+.hp-project-progress>button { width: 30px; height: 30px; opacity: .8; }
+.hp-footer { margin-top: 28px; font-size: 11px; }
+.hp-footer>span:first-child { font-size: 11px; }
+.hp-footer>div { gap: 8px; }
+.hp-footer button { width: 34px; height: 34px; }
+
+/* Shared feature surfaces and controls. */
+.hp-feature-mode.workspace-dark .feature-content {
+  --ws-bg: #141e28;
+  --ws-panel: #192531;
+  --ws-raised: #21323f;
+  --ws-input: #101a23;
+  --ws-text: #e6edf3;
+  --ws-muted: #b3c2cd;
+  --ws-border: #344957;
+}
+.hp-feature-mode.workspace-dark .feature-content :is(input:not([type=checkbox]), select, textarea) { border-color: #607a87; }
+.hp-feature-mode.workspace-dark .feature-content .score-options button:not(.picked) { border-color: #6b8590; }
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.muted, .material-block h3, .pane-header>span:first-child, .pane-footer, .workbench-bottom, .font-tools button, .metric-definition, .metric-step-title small, .metric-wizard-progress, .metric-stage-label:not(.active), .special-options button, .metric-next-preview, .metric-enter-hint, .translation-machine-label, .translation-caption, .translation-refresh, .wizard-notes) { color: #52685c; }
+.hp-feature-mode:not(.workspace-dark) .feature-content .score-options button:not(.picked) { color: #49643e; border-color: #829987; }
+.hp-feature-mode:not(.workspace-dark) .feature-content .special-options button.picked { color: #17695e; font-weight: 700; }
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(input, textarea)::placeholder { color: #607568; opacity: 1; }
+.hp-feature-mode .feature-content { font-size: 14px; }
+.hp-feature-mode .feature-content :is(label, .muted, .compact-check, .checkbox-row, .definition-input, .scheme-options) {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.hp-feature-mode .feature-content :is(input:not([type=checkbox]):not([type=file]), select, textarea) { font-size: 14px; }
+.hp-feature-mode .feature-content :is(input:not([type=checkbox]):not([type=file]), select) { min-height: var(--ui-control-height); }
+.hp-feature-mode .feature-content :is(.primary, .secondary, .file-button) { min-height: 38px; font-size: 13px; }
+.hp-feature-mode .feature-content .icon-button { min-width: 34px; min-height: 34px; }
+.hp-feature-mode .feature-content :disabled { opacity: .65; }
+.hp-feature-mode .page-heading { margin-bottom: 24px; }
+.hp-feature-mode .page-heading h1 { font-size: 25px; }
+.hp-feature-mode .page-heading p { font-size: 13px; margin-top: 8px; }
+.hp-feature-mode .feature-content .form-panel.narrow { max-width: 880px; }
+.hp-feature-mode .feature-content :is(.metric-library button, .config-toolbar .text-button, .scheme-options .text-button) { font-size: 12px; min-height: 34px; }
+.hp-feature-mode .feature-content .metric-library strong { font-size: 13px; }
+.hp-feature-mode .feature-content .metric-title-row>input { font-size: 16px; }
+.hp-feature-mode .feature-content .metric-en { font-size: 12px; }
+.hp-feature-mode .feature-content .notice { font-size: 13px; line-height: 1.8; }
+.hp-feature-mode .feature-content .export-list strong { font-size: 16px; }
+.hp-feature-mode .feature-content .export-list p { font-size: 13px; line-height: 1.7; margin-top: 6px; }
+.hp-feature-mode .feature-content .check-row strong { font-size: 13px; }
+.hp-feature-mode .feature-content .issue-label { font-size: 12px; }
+.hp-function-header { gap: 18px; padding-bottom: 20px; margin-bottom: 20px; }
+.hp-function-breadcrumb { flex: 1; }
+.hp-function-header>.hp-function-breadcrumb { font-size: 13px; }
+.hp-function-header>.hp-function-breadcrumb>span { max-width: 300px; }
+.hp-function-header :is(.hp-return-project, .hp-manage-bookmarks) { min-height: 38px; font-size: 12px; }
+.hp-function-header>.hp-workspace-theme { flex: 0 0 auto; margin-left: auto; }
+.hp-workspace-theme button { min-height: 32px; }
+.hp-function-local { font-size: 11px; }
+
+/* Give reading text space without adding more navigation or instructions. */
+.hp-feature-mode .review-columns { height: calc(100dvh - 254px); min-height: 440px; }
+.hp-feature-mode .task-toolbar { padding: 10px 16px; gap: 12px; }
+.hp-feature-mode .task-toolbar :is(select, .compact-check, .text-button) { font-size: 12px; }
+.hp-feature-mode .task-toolbar .text-button { display: inline-flex; min-height: 34px; }
+.hp-feature-mode .task-position { gap: 9px; font-size: 12px; }
+.hp-feature-mode .pane-header { min-height: 50px; padding: 12px 20px; }
+.hp-feature-mode .pane-header>span:first-child { font-size: 14px; }
+.hp-feature-mode .pane-header .muted { font-size: 11px; }
+.hp-feature-mode .pane-scroll { scrollbar-gutter: stable; }
+.hp-feature-mode.workspace-dark .source-pane { background: #17232d; }
+.workbench-content .source-pane .markdown { font-size: 16px; line-height: 1.85; }
+.workbench-content .source-pane .question-text { font-size: 18px; line-height: 1.8; }
+.workbench-content .source-pane .material-block h3 { font-size: 12px; margin-bottom: 12px; }
+.hp-feature-mode .material-block { margin-bottom: 22px; padding-bottom: 22px; }
+.hp-feature-mode .material-block:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.hp-feature-mode .answer-text { line-height: 1.9; overflow-wrap: anywhere; }
+.hp-feature-mode .markdown :is(h2, h3) { line-height: 1.6; }
+.hp-feature-mode .markdown p { margin-bottom: 1em; }
+.hp-feature-mode .answer-search { padding: 10px 18px; }
+.hp-feature-mode .answer-search input { min-height: 24px; font-size: 12px; }
+.hp-feature-mode .font-tools button { min-width: 30px; min-height: 30px; font-size: 12px; }
+.hp-feature-mode .pane-footer { font-size: 11px; line-height: 1.6; padding: 10px 18px; }
+.hp-feature-mode .workbench-bottom { font-size: 11px; min-height: 40px; padding: 8px 18px; }
+.hp-feature-mode .workbench-bottom .text-button { min-height: 30px; font-size: 12px; }
+.hp-feature-mode .rating-footer { padding: 12px 16px; gap: 10px; }
+.hp-feature-mode .rating-footer button { min-height: 40px; font-size: 13px; }
+
+/* Keep a complete score -> reason -> next flow within the evaluation pane. */
+.hp-feature-mode .metric-wizard { padding: 18px 0 16px; }
+.hp-feature-mode .metric-wizard-progress { font-size: 12px; }
+.hp-feature-mode .metric-wizard-progress strong { font-size: 14px; }
+.hp-feature-mode .metric-step-track { margin: 10px 0 19px; }
+.hp-feature-mode .metric-step-title h3 { font-size: 18px; }
+.hp-feature-mode .metric-step-title small { font-size: 12px; }
+.hp-feature-mode .metric-wizard .metric-definition { font-size: 14px; line-height: 1.75; margin: 8px 0 18px; }
+.hp-feature-mode .metric-stage-label { font-size: 14px; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.hp-feature-mode .metric-stage-label small { font-size: 11px; }
+.hp-feature-mode .metric-wizard .score-options { gap: 7px; }
+.hp-feature-mode .metric-wizard .score-options button { min-height: 48px; padding: 8px; }
+.hp-feature-mode .metric-wizard .score-options kbd { font-size: 11px; }
+.hp-feature-mode .metric-wizard .special-options { gap: 6px 12px; margin: 8px 0 0; }
+.hp-feature-mode .metric-wizard .special-options button { font-size: 12px; min-height: 32px; }
+.hp-feature-mode .metric-enter-hint { font-size: 12px; min-height: 34px; padding: 6px 0; margin-bottom: 12px; }
+.hp-feature-mode .metric-wizard textarea.metric-reason { min-height: 100px; height: 112px; font-size: 14px; line-height: 1.8; padding: 11px; }
+.hp-feature-mode .metric-step-navigation { gap: 10px; margin-top: 14px; }
+.hp-feature-mode .metric-step-navigation button { font-size: 12px; min-height: 38px; }
+.hp-feature-mode .metric-next-preview { font-size: 12px; margin-top: 10px; }
+.hp-feature-mode .metric-summary-row { min-height: 44px; font-size: 14px; }
+.hp-feature-mode .metric-summary-row strong { font-size: 13px; }
+.hp-feature-mode .wizard-notes { font-size: 13px; padding: 14px 0; }
+.hp-feature-mode .wizard-notes summary { min-height: 30px; }
+.hp-feature-mode .translation-toolbar { padding: 8px 16px; }
+.hp-feature-mode .translation-view-tabs button { min-height: 32px; padding: 5px 9px; font-size: 12px; }
+.hp-feature-mode .translation-trigger { min-height: 34px; font-size: 12px; }
+.hp-feature-mode .translation-machine-label { font-size: 11px; }
+.hp-feature-mode .translation-refresh { min-width: 32px; min-height: 32px; }
+.hp-feature-mode .translation-caption { font-size: 12px; }
+.hp-feature-mode .translation-error { font-size: 12px; }
+
+/* Appearance drawer uses the same readable control scale as feature pages. */
+.hp-editor-tabs button { font-size: 13px; min-height: 44px; }
+.hp-editor-body h3 { font-size: 14px; }
+.hp-editor-body label:not(.hp-widget-choice) { font-size: 13px; }
+.hp-editor-body :is(input:not([type=checkbox]):not([type=range]), select) { font-size: 13px; min-height: 40px; }
+.hp-widget-choice strong { font-size: 14px; }
+.hp-widget-choice small { font-size: 12px; line-height: 1.65; }
+.hp-editor :is(.hp-help, .hp-editor-note p, .hp-order-row, .hp-config-actions>button) { font-size: 12px; }
+.hp-background-options>button>span { font-size: 12px; }
+.hp-editor>footer { font-size: 12px; }
+
+/* Dialogs sit outside the dashboard component, so follow the active surface. */
+.modal-backdrop { padding: 24px; }
+.modal { width: min(520px, 100%); font-size: 14px; }
+.modal :is(input, select, textarea) { font-size: 14px; }
+.modal label { font-size: 13px; }
+.modal :is(.primary, .secondary, .icon-button) { min-height: 38px; font-size: 13px; }
+.modal .icon-button { min-width: 38px; }
+.modal .muted { font-size: 13px; }
+.app-shell:has(.hp-dashboard.hp-dark:not(.hp-feature-mode)) .modal,
+.app-shell:has(.hp-feature-mode.workspace-dark) .modal {
+  --accent: #247e70;
+  --accent-dark: #1b695d;
+  --ink: #e6edf3;
+  --muted: #b3c2cd;
+  --border: #344957;
+  background: #192531;
+  color: #e6edf3;
+  color-scheme: dark;
+  border: 1px solid var(--border);
+}
+.app-shell:has(.hp-dashboard.hp-dark:not(.hp-feature-mode)) .modal :is(h2, h3),
+.app-shell:has(.hp-feature-mode.workspace-dark) .modal :is(h2, h3) { color: #e6edf3; }
+.app-shell:has(.hp-dashboard.hp-dark:not(.hp-feature-mode)) .modal :is(input, select, textarea),
+.app-shell:has(.hp-feature-mode.workspace-dark) .modal :is(input, select, textarea) { background: #101a23; color: #e6edf3; border-color: #48606e; }
+.app-shell:has(.hp-dashboard.hp-dark:not(.hp-feature-mode)) .modal :is(input, textarea)::placeholder,
+.app-shell:has(.hp-feature-mode.workspace-dark) .modal :is(input, textarea)::placeholder { color: #b3c2cd; }
+.app-shell:has(.hp-dashboard.hp-dark:not(.hp-feature-mode)) .modal .secondary,
+.app-shell:has(.hp-feature-mode.workspace-dark) .modal .secondary { background: #21323f; color: #e6edf3; border-color: #48606e; }
+.app-shell:has(.hp-dashboard.hp-dark:not(.hp-feature-mode)) .modal blockquote,
+.app-shell:has(.hp-feature-mode.workspace-dark) .modal blockquote { background: #21323f; color: #e6edf3; }
+.app-shell:has(.hp-feature-mode.workspace-dark) .standard-detail p,
+.app-shell:has(.hp-feature-mode.workspace-dark) .standard-detail li { color: #b3c2cd; }
+.modal :is(button, input, select, textarea):focus-visible { outline: 2px solid #63b8a4; outline-offset: 3px; }
+
+@media (max-width: 1250px) {
+  .hp-function-header { gap: 12px; }
+  .hp-function-header>.hp-function-breadcrumb>span { max-width: 210px; }
+  .hp-feature-mode .pane-header { padding: 11px 16px; }
+  .hp-feature-mode .task-toolbar { flex-wrap: wrap; gap: 8px 12px; }
+  .hp-feature-mode .rating-pane .pane-scroll { padding: 0 16px; }
+  .hp-feature-mode .metric-stage-label small { font-size: 11px; }
+}
+@media (min-width: 1001px) and (max-width: 1150px) {
+  .hp-function-local { display: none; }
+  .hp-workspace-theme>span { display: none; }
+}
+@media (max-width: 1000px) {
+  .hp-feature-mode .review-columns { height: auto; min-height: 0; grid-template-columns: 1fr 1.05fr; }
+  .hp-feature-mode .source-pane { height: auto; min-height: 220px; max-height: 340px; }
+  .hp-feature-mode .source-pane .pane-scroll { display: block; padding: 20px; }
+  .hp-feature-mode .source-pane .material-block { min-width: 0; max-width: none; border-bottom: 1px solid var(--border); margin-bottom: 20px; padding-bottom: 20px; }
+  .hp-feature-mode .source-pane .material-block:last-child { border: 0; margin: 0; padding: 0; }
+  .hp-feature-mode .answer-pane, .hp-feature-mode .rating-pane { height: 660px; }
+  .hp-feature-mode .hp-function-local { display: none; }
+  .hp-function-header { flex-wrap: wrap; }
+  .hp-function-header>.hp-function-breadcrumb { flex: 1; }
+  .hp-header { flex-wrap: wrap; }
+  .hp-resources { flex-wrap: wrap; gap: 16px; }
+}
+@media (max-width: 760px) {
+  .hp-feature-mode .review-columns { display: block; }
+  .hp-feature-mode .source-pane { min-height: 0; max-height: none; height: auto; }
+  .hp-feature-mode .source-pane .pane-scroll { flex: auto; max-height: 380px; }
+  .hp-feature-mode .answer-pane { height: min(75dvh, 680px); min-height: 420px; }
+  .hp-feature-mode .rating-pane { height: auto; min-height: 0; }
+  .hp-feature-mode .rating-pane>.pane-scroll { overflow: visible; }
+  .hp-feature-mode .rating-footer { position: sticky; bottom: 0; z-index: 2; }
+  .hp-feature-mode .task-toolbar .grow { display: none; }
+  .hp-feature-mode .task-toolbar .compact-check { margin-left: auto; }
+}
+@media (max-width: 650px) {
+  .modal-backdrop { padding: 16px; }
+  .hp-dashboard .hp-header { padding: 12px; gap: 12px; }
+  .hp-resources { gap: 12px; }
+  .hp-resource { font-size: 10px; gap: 6px; }
+  .hp-resource>div { min-width: 62px; }
+  .hp-clock strong { font-size: 16px; }
+  .hp-clock span { font-size: 11px; }
+  .hp-titlebar { flex-wrap: wrap; gap: 12px; margin: 22px 0; }
+  .hp-titlebar h1 { font-size: 23px; }
+  .hp-title-actions { flex-wrap: nowrap; gap: 4px; margin-left: auto; }
+  .hp-title-actions>button { min-width: 36px; min-height: 36px; padding: 6px; }
+  .hp-title-actions .hp-create { font-size: 12px; padding: 8px 10px; }
+  .hp-group-heading { flex-wrap: wrap; gap: 6px 10px; }
+  .hp-group-heading h2 { font-size: 17px; }
+  .hp-group-heading>span { font-size: 11px; }
+  .hp-card h3 { font-size: 14px; }
+  .hp-card p { font-size: 12px; }
+  .hp-card-stats span { font-size: 15px; }
+  .hp-card-stats small { font-size: 11px; }
+  .hp-service-main { gap: 12px; padding-left: 5px; padding-right: 5px; }
+  .hp-footer>span:first-child { font-size: 10px; }
+  .hp-function-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; }
+  .hp-function-header>.hp-return-project { grid-column: 1; grid-row: 1; justify-self: start; }
+  .hp-function-header>.hp-workspace-theme { grid-column: 2; grid-row: 1; margin: 0; }
+  .hp-function-header>.hp-workspace-theme>span { display: none; }
+  .hp-function-header>.hp-function-breadcrumb { grid-column: 1; grid-row: 2; gap: 8px; font-size: 13px; }
+  .hp-function-header>.hp-function-breadcrumb>span { display: none; }
+  .hp-function-header>.hp-function-breadcrumb>svg { display: none; }
+  .hp-function-header>.hp-manage-bookmarks { grid-column: 2; grid-row: 2; justify-self: end; min-width: 38px; }
+  .hp-function-header>.hp-manage-bookmarks>span { display: none; }
+  .hp-function-header .hp-workspace-theme button { min-width: 45px; }
+  .hp-feature-mode .feature-content .page-heading h1 { font-size: 23px; }
+  .hp-feature-mode .pane-header { padding: 12px 16px; }
+  .hp-feature-mode .task-toolbar { padding: 10px 12px; }
+  .hp-feature-mode .task-toolbar :is(select, .text-button, .compact-check) { font-size: 12px; }
+  .hp-feature-mode .task-position { width: 100%; justify-content: space-between; }
+  .hp-feature-mode .task-position select { flex: 1; max-width: 220px; }
+  .hp-feature-mode .material-block { margin-bottom: 20px; padding-bottom: 20px; }
+  .hp-feature-mode .source-pane .pane-scroll { padding: 20px 16px; }
+  .hp-feature-mode .metric-step-navigation button { min-height: 42px; }
+  .hp-feature-mode .rating-footer button { min-height: 44px; }
+  .hp-feature-mode .translation-toolbar { padding: 8px 12px; }
+  .hp-feature-mode .translation-actions { gap: 6px; }
+  .hp-feature-mode .translation-machine-label { font-size: 11px; }
+}

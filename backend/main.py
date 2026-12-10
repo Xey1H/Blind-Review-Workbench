@@ -12,6 +12,7 @@ from openpyxl import Workbook, load_workbook
 from pydantic import BaseModel, Field
 from .presets import METRICS, TEMPLATES, metrics_for
 from .offline_translation import translate_fields, MODEL_NAME, OfflineTranslationUnavailable
+from .bookmarks import BOOKMARKS_VERSION, default_bookmarks, upgrade_bookmarks
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.getenv('BIOREVIEW_DATA', str(ROOT / 'data')))
@@ -34,12 +35,19 @@ def project(pid):
     with conn() as db: r=db.execute('SELECT body FROM projects WHERE id=?',(pid,)).fetchone()
     if not r: raise HTTPException(404,'项目不存在')
     p=json.loads(r['body'])
+    changed=False
     if 'bookmarks' not in p:
         # Preserve links visible before bookmarks became project-scoped.
         with conn() as db:
             legacy=db.execute("SELECT body FROM settings WHERE id='appearance'").fetchone()
             p['bookmarks']=json.loads(legacy['body']).get('bookmarks',[]) if legacy else []
-            db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
+        changed=True
+    if p.get('bookmarks_version',0)<BOOKMARKS_VERSION:
+        p['bookmarks']=upgrade_bookmarks(p['bookmarks'])
+        p['bookmarks_version']=BOOKMARKS_VERSION
+        changed=True
+    if changed:
+        with conn() as db: db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
     return p
 def save_project(p):
     p['updated_at']=now()
@@ -130,7 +138,7 @@ def template(body:dict):
 def list_projects():
     with conn() as db: ps=[json.loads(r['body']) for r in db.execute('SELECT body FROM projects')]
     for p in ps:
-        ts=tasks(p['id']); p['total']=len(ts); p['completed']=sum(t.get('review',{}).get('status')=='completed' for t in ts); p['flagged']=sum(bool(t.get('review',{}).get('flag') or t.get('disagreement')) for t in ts)
+        p.update(project(p['id'])); ts=tasks(p['id']); p['total']=len(ts); p['completed']=sum(t.get('review',{}).get('status')=='completed' for t in ts); p['flagged']=sum(bool(t.get('review',{}).get('flag') or t.get('disagreement')) for t in ts)
     return sorted(ps,key=lambda p:p['updated_at'],reverse=True)
 class ProjectIn(BaseModel):
     name:str=Field(min_length=1,max_length=200)
@@ -140,7 +148,7 @@ class ProjectIn(BaseModel):
     mode:str='strict'
 @app.post('/api/projects')
 def create_project(body:ProjectIn):
-    p={**body.model_dump(),'id':uid(),'created_at':now(),'metrics':metrics_for(body.template),'version':1,'locked':False,'position':0,'mode':'strict','attachments':[],'bookmarks':[]}
+    p={**body.model_dump(),'id':uid(),'created_at':now(),'metrics':metrics_for(body.template),'version':1,'locked':False,'position':0,'mode':'strict','attachments':[],'bookmarks':default_bookmarks(),'bookmarks_version':BOOKMARKS_VERSION}
     save_project(p); audit(p['id'],'create'); return p
 @app.get('/api/projects/{pid}')
 def get_project(pid:str): return project(pid)

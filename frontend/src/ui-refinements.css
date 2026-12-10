@@ -26,6 +26,8 @@
 }
 .hp-resource { font-size: 11px; line-height: 1.65; }
 .hp-resource>div { min-width: 88px; }
+.hp-github-link { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex-shrink: 0; color: var(--hp-foreground); border: 1px solid var(--hp-border); border-radius: 6px; text-decoration: none; }
+.hp-github-link:hover { background: var(--hp-hover); text-decoration: none; }
 .hp-clock strong { font-size: 18px; font-weight: 600; }
 .hp-clock span { font-size: 11px; }
 .hp-header-settings { min-width: 38px; min-height: 38px; }
@@ -59,6 +61,42 @@
 .hp-footer>span:first-child { font-size: 11px; }
 .hp-footer>div { gap: 8px; }
 .hp-footer button { width: 34px; height: 34px; }
+
+/* Project bookmark editing shares the dashboard's existing surfaces. */
+.hp-project-bookmarks { margin-top: 32px; }
+.hp-project-bookmarks h2 { font-size: 18px; font-weight: 600; }
+.project-bookmark-editor { border: 1px solid var(--hp-border); border-radius: var(--ui-radius); background: rgba(var(--hp-card-rgb), .9); padding: 16px 18px; }
+.bookmark-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.bookmark-editor-actions>span { color: var(--hp-secondary); font-size: 12px; }
+.project-bookmark-editor button { min-height: 36px; padding: 8px 10px; font-size: 13px; gap: 6px; }
+.bookmark-editor-actions>button { border: 1px solid var(--hp-border); flex-shrink: 0; }
+.bookmark-editor-list { list-style: none; padding: 0; margin: 0; }
+.bookmark-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 13px 0; border-top: 1px solid var(--hp-border); }
+.bookmark-editor-row>a { flex: 1; min-width: 0; color: var(--hp-foreground); text-decoration: none; }
+.bookmark-editor-row>a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.bookmark-editor-row strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+.bookmark-editor-row>a>span { display: block; color: var(--hp-secondary); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.bookmark-row-actions { display: flex; gap: 3px; }
+.bookmark-row-actions :is(button, a) { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; color: var(--hp-secondary); border-radius: 4px; }
+.bookmark-row-actions a:hover { background: var(--hp-hover); }
+.bookmark-edit-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; width: 100%; padding: 12px 0 4px; }
+.bookmark-edit-form label { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--hp-secondary); font-size: 12px; }
+.bookmark-edit-form input { width: 100%; min-height: 40px; font-size: 14px; }
+.bookmark-edit-form>div { display: flex; gap: 8px; grid-column: 1 / -1; }
+.bookmark-edit-form button[type=submit] { background: var(--hp-field); border: 1px solid var(--hp-border); }
+.bookmark-edit-form>p { grid-column: 1 / -1; font-size: 13px; color: var(--hp-foreground); }
+.bookmark-add-form { border-top: 1px solid var(--hp-border); margin-top: 8px; }
+.bookmark-editor-empty { color: var(--hp-secondary); font-size: 13px; padding: 16px 0; }
+.hp-editor .project-bookmark-editor { padding: 0; background: transparent; border: 0; }
+.hp-editor .bookmark-edit-form { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 650px) {
+  .project-bookmark-editor { padding: 12px; }
+  .bookmark-editor-actions { align-items: flex-start; }
+  .bookmark-editor-row { gap: 8px; }
+  .bookmark-row-actions { gap: 0; }
+  .bookmark-row-actions :is(button, a) { width: 34px; height: 40px; }
+  .bookmark-edit-form { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Shared feature surfaces and controls. */
 .hp-feature-mode.workspace-dark .feature-content {
@@ -135,6 +173,17 @@
 .hp-feature-mode .workbench-bottom .text-button { min-height: 30px; font-size: 12px; }
 .hp-feature-mode .rating-footer { padding: 12px 16px; gap: 10px; }
 .hp-feature-mode .rating-footer button { min-height: 40px; font-size: 13px; }
+
+/* Fill the browser viewport without hiding browser tabs or remounting a review. */
+html:has(.workbench-expanded) { overflow: hidden; }
+.hp-feature-mode.workbench-expanded>.hp-container { width: 100%; max-width: none; height: 100dvh; padding: 0; display: flex; flex-direction: column; }
+.hp-feature-mode.workbench-expanded .hp-function-header { display: none; }
+.hp-feature-mode.workbench-expanded .feature-content.workbench-content { display: flex; flex-direction: column; flex: 1; width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
+.hp-feature-mode.workbench-expanded .review-columns { flex: 1; height: auto; min-height: 0; overflow-y: auto; }
+.hp-feature-mode.workbench-expanded :is(.task-toolbar, .workbench-bottom) { flex-shrink: 0; }
+.hp-feature-mode.workbench-expanded.has-project-bookmarks>.hp-container { padding-left: 46px; }
+.hp-feature-mode.workbench-expanded .project-bookmark-rail { left: 4px; top: 72px; max-height: calc(100dvh - 88px); }
+.hp-feature-mode .workbench-expand-button { gap: 6px; padding: 6px 8px; white-space: nowrap; }
 
 /* Keep a complete score -> reason -> next flow within the evaluation pane. */
 .hp-feature-mode .metric-wizard { padding: 18px 0 16px; }
@@ -252,9 +301,12 @@
 @media (max-width: 650px) {
   .modal-backdrop { padding: 16px; }
   .hp-dashboard .hp-header { padding: 12px; gap: 12px; }
-  .hp-resources { gap: 12px; }
+  .hp-resources { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 32px; gap: 8px; width: 100%; }
   .hp-resource { font-size: 10px; gap: 6px; }
-  .hp-resource>div { min-width: 62px; }
+  .hp-resource { min-width: 0; }
+  .hp-resource>div { min-width: 0; flex: 1; }
+  .hp-resource>div>div { gap: 2px; flex-wrap: wrap; }
+  .hp-github-link { width: 32px; height: 36px; }
   .hp-clock strong { font-size: 16px; }
   .hp-clock span { font-size: 11px; }
   .hp-titlebar { flex-wrap: wrap; gap: 12px; margin: 22px 0; }

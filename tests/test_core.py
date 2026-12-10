@@ -6,8 +6,29 @@ from openpyxl import load_workbook
 from unittest.mock import AsyncMock, patch
 from backend.main import app, conn, DB
 from backend.presets import scheme
+from backend.bookmarks import default_bookmarks
 
 class CoreFlow(unittest.TestCase):
+    def test_bookmark_upgrade_preserves_customizations(self):
+        with TestClient(app) as c:
+            p=c.post('/api/projects',json={'name':'旧版书签迁移'}).json()
+            custom={'id':'custom','name':'我的资料','url':'https://example.org/notes'}
+            pubmed={'id':'my-pubmed','name':'我的 PubMed','url':'https://pubmed.ncbi.nlm.nih.gov'}
+            edited={'id':'quest','name':'自定义 QUEST','url':'https://example.org/quest'}
+            p.pop('bookmarks_version')
+            p['bookmarks']=[{'id':'quest','name':'QUEST','url':'https://doi.org/10.1038/s41746-024-01258-7'},custom,pubmed,edited]
+            with conn() as db:
+                db.execute('UPDATE projects SET body=? WHERE id=?',(json.dumps(p),p['id']))
+            listed=next(v for v in c.get('/api/projects').json() if v['id']==p['id'])
+            links=c.get('/api/projects/'+p['id']).json()['bookmarks']
+            self.assertEqual(listed['bookmarks'],links)
+            self.assertEqual(len(links),8)
+            self.assertEqual(links[1],pubmed)
+            self.assertEqual(links[-2:],[custom,edited])
+            self.assertEqual(len({b['id'] for b in links}),8)
+            c.patch('/api/projects/'+p['id'],json={'bookmarks':[]})
+            self.assertEqual(c.get('/api/projects/'+p['id']).json()['bookmarks'],[])
+
     def test_end_to_end(self):
         with TestClient(app) as c:
             appearance={'theme':'dark','background':'/backgrounds/ridge.svg','widgets':{'resources':False},'columns':4}
@@ -21,10 +42,10 @@ class CoreFlow(unittest.TestCase):
             self.assertIn('memory_total',c.get('/api/system').json())
             p=c.post('/api/projects',json={'name':'验收项目','reviewer_id':'R-007'}).json(); base='/api/projects/'+p['id']
             links=[{'id':'paper','name':'参考资料','url':'https://example.org/paper','group':'研究'}]
-            self.assertEqual(p['bookmarks'],[])
+            self.assertEqual(p['bookmarks'],default_bookmarks())
             self.assertEqual(c.patch(base,json={'bookmarks':links}).status_code,200)
             other=c.post('/api/projects',json={'name':'独立书签项目'}).json()
-            self.assertEqual(c.get('/api/projects/'+other['id']).json()['bookmarks'],[])
+            self.assertEqual(c.get('/api/projects/'+other['id']).json()['bookmarks'],default_bookmarks())
             self.assertEqual(c.get(base).json()['bookmarks'],links)
             self.assertEqual(c.patch(base,json={'bookmarks':[{**links[0],'url':'javascript:alert(1)'}]}).status_code,422)
             self.assertEqual(c.patch(base,json={'bookmarks':[]}).status_code,200)

@@ -1,0 +1,44 @@
+.review-checklist { --cl-bg: #fff; --cl-raised: #f3f7f6; --cl-text: #203d35; --cl-muted: #52685c; --cl-border: #ccd9d3; color: var(--cl-text); }
+.workspace-dark .review-checklist { --cl-bg: #192531; --cl-raised: #21323f; --cl-text: #e6edf3; --cl-muted: #b3c2cd; --cl-border: #344957; }
+.checklist-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 24px; }
+.checklist-heading h1 { font-size: 26px; color: var(--cl-text); margin-bottom: 8px; }
+.checklist-heading p, .checklist-caption { color: var(--cl-muted); font-size: 13px; line-height: 1.8; }
+.checklist-heading>button { flex-shrink: 0; }
+.checklist-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 16px; }
+.checklist-controls>label:not(.checklist-checkbox) { display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
+.checklist-controls>button { margin-left: auto; }
+.review-checklist .checklist-checkbox { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 38px; font-size: 13px; }
+.checklist-summary { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 24px 0 16px; font-size: 14px; }
+.checklist-summary strong { font-weight: 650; font-variant-numeric: tabular-nums; margin-left: 5px; }
+.checklist-updated { margin-left: auto; color: var(--cl-muted); font-size: 12px; }
+.checklist-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.checklist-tabs button { min-height: 38px; padding: 8px 16px; font-size: 14px; border: 1px solid var(--cl-border); }
+.checklist-tabs [aria-selected=true] { background: var(--cl-raised); font-weight: 650; }
+.checklist-list-tools { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.checklist-search { display: flex; flex-direction: row; align-items: center; gap: 8px; width: min(420px,100%); color: var(--cl-muted); }
+.checklist-search input { min-width: 0; flex: 1; }
+.checklist-caption { margin: 12px 0; }
+.checklist-table-scroll { overflow: auto; max-height: 65vh; border: 1px solid var(--cl-border); border-radius: 6px; background: var(--cl-bg); }
+.checklist-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; color: var(--cl-text); }
+.checklist-table :is(th,td) { padding: 14px 16px; text-align: left; vertical-align: top; min-width: 145px; border-right: 1px solid var(--cl-border); border-bottom: 1px solid var(--cl-border); font-variant-numeric: tabular-nums; }
+.checklist-table thead th { position: sticky; top: 0; z-index: 2; background: var(--cl-raised); font-size: 13px; white-space: nowrap; }
+.checklist-table tbody th { position: sticky; left: 0; z-index: 1; background: var(--cl-bg); font-weight: 500; min-width: 185px; }
+.checklist-table thead th:first-child { left: 0; z-index: 3; }
+.checklist-table tbody tr:last-child :is(td,th) { border-bottom: 0; }
+.checklist-table small, .checklist-table tbody th>span { display: block; color: var(--cl-muted); font-size: 12px; line-height: 1.7; margin-top: 5px; }
+.checklist-reason { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 200px; max-width: 360px; color: var(--cl-muted); font-size: 13px; margin-top: 8px; line-height: 1.8; }
+.checklist-stats-table td:last-child { min-width: 240px; }
+.checklist-distribution { display: block; line-height: 1.8; }
+.checklist-empty { padding: 50px 20px; text-align: center; color: var(--cl-muted); }
+.checklist-empty svg { margin: 0 auto 12px; }
+.checklist-empty h2 { font-size: 18px; margin-bottom: 8px; }
+.checklist-message { padding: 30px 0; color: var(--cl-muted); }
+.checklist-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media(max-width:650px) {
+  .checklist-heading { flex-direction: column; align-items: stretch; gap: 14px; }
+  .checklist-heading h1 { font-size: 23px; }
+  .checklist-updated { width: 100%; margin-left: 0; }
+  .checklist-controls>label:not(.checklist-checkbox) { width: 100%; }
+  .checklist-table :is(td,th) { padding: 12px; min-width: 125px; }
+  .checklist-table tbody th { min-width: 150px; }
+}

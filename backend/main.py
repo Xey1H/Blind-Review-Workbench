@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field
 from .presets import METRICS, TEMPLATES, metrics_for
 from .offline_translation import translate_fields, MODEL_NAME, OfflineTranslationUnavailable
 from .bookmarks import BOOKMARKS_VERSION, default_bookmarks, upgrade_bookmarks
+from .review_checklist import build_checklist, checklist_sheets
+from typing import Literal
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.getenv('BIOREVIEW_DATA', str(ROOT / 'data')))
@@ -301,15 +303,23 @@ def put_settings(body:dict):
     if not s['base_url'].startswith(('http://','https://')): raise HTTPException(422,'Base URL需为HTTP地址')
     if not 1<=float(s['timeout'])<=300 or not 0<=float(s['temperature'])<=2: raise HTTPException(422,'超时或Temperature无效')
     if body.get('api_key'):
-        try: keyring.set_password('BioReview','api',body['api_key'])
+        key=validate_api_key(body['api_key'])
+        try: keyring.set_password('BioReview','api',key)
         except Exception: raise HTTPException(500,'操作系统密钥库不可用，密钥未保存')
     with conn() as db: db.execute("INSERT OR REPLACE INTO settings VALUES('api',?)",(dump(s),))
     return {'ok':True}
+def validate_api_key(value):
+    if not isinstance(value,str): raise HTTPException(422,'API Key 必须是文本，请粘贴服务商生成的完整密钥。')
+    key=value.strip()
+    if not key or any(ord(c)<33 or ord(c)>126 for c in key):
+        raise HTTPException(422,'API Key 格式无效：包含中文、全角字符、空格或换行。请重新粘贴服务商控制台生成的完整密钥，不要填写示例文字。')
+    return key
 async def call_model(messages):
     s=get_settings()
     try: key=keyring.get_password('BioReview','api') or ''
     except Exception: key=''
     if not key and s['provider']!='Ollama': raise HTTPException(422,'请先配置API密钥')
+    if key: key=validate_api_key(key)
     url=s['base_url'].rstrip('/')+'/chat/completions'
     try:
         async with httpx.AsyncClient(timeout=float(s['timeout']),trust_env=False) as client:
@@ -317,7 +327,18 @@ async def call_model(messages):
         r.raise_for_status(); text=r.json()['choices'][0]['message']['content']; result=json.loads(re.sub(r'^```(?:json)?\s*|\s*```$','',text.strip()))
         if not isinstance(result,dict): raise ValueError('Expected JSON object')
         return result
-    except Exception as e: raise HTTPException(502,'API请求失败或未返回JSON；人工评分不受影响。错误类型：'+type(e).__name__)
+    except httpx.TimeoutException:
+        raise HTTPException(502,f'连接模型超时（超时设置：{s["timeout"]} 秒）。请检查网络，或增加 Timeout 后重试。')
+    except httpx.HTTPStatusError as e:
+        code=e.response.status_code
+        hints={400:'请求格式或模型参数不兼容，请检查模型是否支持 JSON 输出。',401:'API Key 无效或已失效，请检查密钥。',402:'服务商账户额度不足，请检查账户状态。',403:'服务商拒绝访问，请检查模型权限及账户状态。',404:'接口地址或模型名称不存在，请核对 Base URL 和 Model name。',429:'请求频率或额度达到限制，请检查服务商限制并稍后重试。'}
+        raise HTTPException(502,f'模型服务返回 HTTP {code}：'+hints.get(code,'服务商暂时不可用，请检查服务状态或稍后重试。'))
+    except httpx.RequestError:
+        raise HTTPException(502,'无法连接模型服务。请检查网络、Base URL 和防火墙设置；本地 Ollama 需先启动服务。')
+    except (ValueError,KeyError,TypeError,IndexError):
+        raise HTTPException(502,'模型未返回兼容的 JSON 响应。请确认模型支持 Chat Completions 和 JSON 输出。')
+    except Exception as e:
+        raise HTTPException(502,'API请求失败；人工评分不受影响。错误类型：'+type(e).__name__)
 @app.post('/api/settings/test')
 async def test_api(): return await call_model([{'role':'user','content':'Return JSON: {"connected":true}'}])
 
@@ -385,6 +406,21 @@ def xlsx_bytes(sheets):
         for c in ws[1]: c.font=__import__('openpyxl').styles.Font(bold=True,color='17695E')
         for col in ws.columns: ws.column_dimensions[col[0].column_letter].width=min(50,max(16,len(str(col[0].value))*2))
     out=io.BytesIO(); wb.save(out); return out.getvalue()
+@app.get('/api/projects/{pid}/checklist')
+def review_checklist(pid:str,basis:Literal['latest','original']='latest',include_drafts:bool=False):
+    with conn() as db:
+        db.execute('BEGIN')
+        stored=db.execute('SELECT body FROM projects WHERE id=?',(pid,)).fetchone()
+        if not stored: raise HTTPException(404,'项目不存在')
+        p=json.loads(stored['body'])
+        ts=[json.loads(r['body']) for r in db.execute('SELECT body FROM tasks WHERE project_id=? ORDER BY rowid',(pid,))]
+    return build_checklist(p,ts,basis,include_drafts)
+
+@app.get('/api/projects/{pid}/checklist.xlsx')
+def review_checklist_excel(pid:str,basis:Literal['latest','original']='latest',include_drafts:bool=False):
+    snapshot=review_checklist(pid,basis,include_drafts)
+    return Response(xlsx_bytes(checklist_sheets(snapshot)),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="review_checklist.xlsx"','Cache-Control':'no-store'})
+
 @app.get('/api/projects/{pid}/export/{fmt}')
 def export(pid:str,fmt:str,include_raw:bool=False):
     p=project(pid); ts=tasks(pid); rows=[]; wide=[]; annotations=[]; airows=[]

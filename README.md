@@ -1,69 +1,149 @@
-# BioReview v0.1
+# BioReview
 
-Medical AI Human Evaluation Workbench. Less paperwork. Better evidence.
+本地运行的医学 AI 回答人工盲评工作台。
 
-A local single-reviewer medical AI evaluation application with a Homepage-style dashboard, configurable backgrounds and widgets, and a three-pane blind review workbench. [中文说明](README_CN.md).
+把问题、模型回答和参考证据导入项目后，评审者可以逐项评分、记录理由并标注错误，再导出结果做统计分析。人工评审无需 API；项目数据保存在本机 SQLite。当前版本面向单人使用。
 
-![Configurable Homepage-style dashboard](docs/homepage.png)
+![BioReview 三栏评审工作台](docs/workbench-dark.png)
 
-![Project workspace with larger bookmarks](docs/project.png)
+[快速启动](#快速启动) · [评审流程](#评审流程) · [API 操作指南](docs/API_TEST_GUIDE_CN.md) · [详细中文说明](README_CN.md)
 
-![Three-pane blind review workbench](docs/workbench.png)
+## 可以用来做什么
 
-## Run on Windows
+- 评审医学问答、文献解读或证据一致性，按研究需要选择内置指标或自定义量表。
+- 将宽表中的多列回答拆成独立任务，或选择两列进行 A/B 比较。
+- 记录每项评分与理由，在回答原文上标注错误类型、严重程度和证据。
+- 在评审清单中检查完成情况，查看指标统计，下载 Excel。
+- 按需接入模型做辅助分析，或在人类提交独立评价后进行人机对照。
 
-Install Python 3.11 and Node.js 22/24, then:
+## 快速启动
+
+需要 Windows、Python 3.11 和 Node.js 22 或 24。在 PowerShell 中执行：
 
 ```powershell
+git clone https://github.com/Xey1H/Blind-Review-Workbench.git
+Set-Location -LiteralPath .\Blind-Review-Workbench
 powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
 powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 ```
 
-Open http://127.0.0.1:8000 . SQLite, source files and uploaded wallpapers stay under `data/`; back up that entire folder. Set `BIOREVIEW_DATA` to change its location. The server binds to loopback by default. Stop it by closing its terminal.
-
-## Features
-
-Navigation is homepage (projects only) → project workspace → standalone feature. Workspace, tools and larger bookmark tiles appear only inside a project. Feature pages provide a return-to-project action rather than cross-feature navigation, while retaining the same wallpaper. The demo group has been removed; example files remain in `examples/`.
-
-- Homepage-style grouped service tiles, real system resource widgets, clock, search, bookmark rows and optional greeting.
-- Light/dark mode, 21 palettes, original landscape illustrations, local image uploads and remote wallpaper URLs, filter and transparency controls.
-- Widget selection, collapsible/reorderable groups, 2–4 columns and configuration JSON import/export, saved to SQLite.
-- Local isolated projects; XLSX, UTF-8 CSV, JSON, JSONL and basic Markdown import with preview and field mapping.
-- Long and wide tables, explicit A/B conversion, optional order randomization, preserved original files.
-- Fifteen medical evaluation presets, custom metrics, templates, configurable categorical/numeric/level/multiselect/rubric/preference forms.
-- Autosave, review progress, text-range annotations, original and revised human evaluations and independently stored AI results.
-- XLSX, long-form CSV, JSONL and ZIP exports, retaining missing/unknown/not-applicable distinctions.
-
-Create a project, then import your own materials or a clearly labeled fictional file from `examples/`. Configure the scale before submitting the first formal review, which locks it. Use `Alt + Left/Right` to move and `Ctrl + Enter` to submit. The homepage gear opens background, widget, layout and bookmark settings.
-
-## Input and output
-
-Required task content: sample ID, question, answer. Missing IDs can be generated only after explicit confirmation. Optional reference answers and evidence never block import. Select multiple answer columns for independent tasks, or exactly two for an A/B task. `examples/` includes XLSX/CSV/JSONL materials and blank CSV/XLSX templates. PDF and DOCX are retained as attachments; Word files open through local software.
-
-Exports retain input fields, reviewer/sample/answer IDs, scale version, ratings, reasons, annotations, AI records and revisions. ZIP adds a report and audit log; raw files are optional. Research exports may contain original identity fields and must be kept apart from blinded reviewers. The normal task API excludes raw dictionaries, source answer column names and metadata. Identity self-disclosures inside answer text must be handled by the material provider.
-
-## Optional AI
-
-Configure an OpenAI-compatible Base URL, model and provider in Settings; API keys use the OS keyring. Requests append `/chat/completions`. Presets cover DeepSeek, Qwen, OpenAI, Ollama and custom services. Strict mode is the default and prohibits sending review content. Other modes require a research-protocol confirmation and a separate material-transmission authorization before a manual call. AI never overwrites human scores. Independent mode locks the submitted original human review before calling AI; revisions remain separate. API failures do not block manual work.
-
-No live provider credentials were available: connection shape, failures, JSON validation and disagreement handling were tested with a mock model. Providers have not been individually verified against live endpoints.
-
-## Validation and layout
+首次初始化会安装依赖、构建前端，并下载约 71 MB 的离线英译中模型，需要联网。后续启动只需在项目目录运行：
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_core -v
-cd frontend
-npm run build
+powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 ```
 
-The isolated acceptance flow covers file import, custom scales, save/reopen, locking, blind task responses, AI failure and mock independent scoring, revision history, export ID correspondence, dashboard configuration, wallpaper upload and system metrics. Browser checks cover actual scoring and restoration.
+启动脚本会打开浏览器，也可手动访问 [http://127.0.0.1:8000](http://127.0.0.1:8000)。运行服务的终端需要保持打开；关闭终端会停止服务，重新启动后已保存的项目和评分仍会保留。
 
-`backend/`: FastAPI + SQLite; `frontend/`: Vue 3 + TypeScript; `examples/`: fictional data; `scripts/`: setup/start; `tests/`: core acceptance; `data/`: private local storage. For development run Vite separately with `npm run dev` from `frontend/`.
+拉取代码更新后，重新运行初始化脚本再启动，以更新依赖和前端构建。
 
-## Limits and license
+## 评审流程
 
-Single-user local v0.1, without cloud sync or network authentication. The dashboard rebuilds the requested UI mechanisms, not Homepage's hundreds of third-party integrations, weather, Docker discovery or PWA. English covers primary navigation and common actions; some advanced copy remains Chinese. Scale changes require a new project. A/B answers are sequential sections in the middle pane. Annotations use rendered-text offsets and excerpts. ZIP is a research export, not a one-click restorable project archive. Presets are product conveniences, not clinically validated official scales.
+1. **新建项目。** 填写项目名和评审者名称。名称也可在齿轮 → 自定义首页 → 用户名称中按项目修改。
+2. **导入材料。** 上传文件，检查预览并确认问题、回答和证据的字段映射。
+3. **配置量表。** 选择内置模板或自定义指标。第一条正式评价提交后量表锁定；需要更换标准时另建项目。
+4. **进入盲评工作台。** 左栏阅读材料，中栏阅读匿名回答，右栏逐项评分和填写理由。草稿自动保存，正式完成后点击“提交并下一条”。
+5. **检查结果。** 返回项目打开评审清单，手动刷新后查看评分与统计；需要处理疑难任务时进入结果复核。
+6. **导出。** 清单页下载 Excel；成果导出页提供 XLSX、CSV、JSONL 和 ZIP。
 
-Original code: Apache-2.0. UI reference: [Homepage](https://github.com/gethomepage/homepage); no upstream source, screenshots or artwork are included. Manrope: OFL; Lucide: ISC. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+第一次使用可导入 [六条虚构测试材料](examples/api_test_review_set.csv)。材料包含证据不足、夸大结论、虚构引用等测试情形，附有[操作指南与观察点](docs/API_TEST_GUIDE_CN.md)。这些材料用于软件测试，不构成研究结果或医疗建议。
 
-Preset source links supplied in the brief: [QUEST](https://doi.org/10.1038/s41746-024-01258-7), [HealthBench](https://openai.com/index/healthbench/), [Nature Medicine](https://doi.org/10.1038/s41591-026-04431-5), [OMNI](https://www.jmir.org/2026/1/e100531/). These references were not revalidated in this implementation.
+### 工作台操作
+
+评价面板一次显示一个指标。数字键选择选项，`Enter` 进入理由，填写后再按 `Enter` 检查并进入下一项；`Shift + Enter` 换行。`N` 和 `U` 分别选择不适用、无法判断，以量表配置为准。必填项未完成时不会推进。
+
+`Ctrl + Enter` 提交并进入下一条，`Alt + ←/→` 切换任务。保存草稿不等于提交。选中回答原文可添加错误标注；A/B 回答在中栏分节展示。
+
+工作台可铺满浏览器内容区，按 `Esc` 退出。工作区默认暗色，可单独切换明暗。英文材料和回答支持本地英译中，并可切换原文、对照或中文；译文独立缓存，原文和评分不被改写。通用翻译模型的医学术语仍需结合原文核对。
+
+### 书签与首页
+
+首页只列出评审项目。进入项目后显示工作空间、结果与工具，下方可编辑该项目的书签。工作台左侧显示书签栏，悬停或键盘聚焦时向左展开名称和网址。
+
+新项目预置默沙东中文专业版、PubMed、中华医学期刊网、Medscape、国家药监局药物临床试验登记平台和 NEJM。书签修改按项目保存。首页支持更换壁纸、调整配色与组件布局；各功能页沿用同一背景。
+
+## 导入格式
+
+| 格式 | 用法 |
+| --- | --- |
+| XLSX、UTF-8 CSV | 长表每行一个回答；宽表可映射多列回答 |
+| JSON | 对象数组 |
+| JSONL | 每行一个对象 |
+| Markdown | 基础导入为单条回答，问题默认取文件名 |
+| PDF、DOCX | 保存为原始附件；PDF 可预览，Word 下载后本地打开 |
+
+主要字段为 `sample_id`、`question`、`response`。缺少样本编号时，需要明确确认生成编号。可选字段包括 `response_id`、`context`、`reference_answer`、`evidence`、`references`、`specialty`、`instructions`、`rubric`、`conversation` 和 `metadata`。参考答案和证据不强制要求。
+
+默认保持导入顺序，勾选随机化后才改变任务展示顺序。原始文件和字段映射会保留。准备材料可参考 [CSV 模板](examples/import_template.csv) 或 [XLSX 模板](examples/import_template.xlsx)。
+
+## 评审清单与统计
+
+清单在进入页面时加载，后续由用户点击“刷新”或切换统计口径更新，没有定时刷新。搜索只筛选当前表格，统计和导出仍覆盖整个项目。
+
+- 默认统计已提交的最新人工评价，复核优先，每项任务只计一次。可切换到原始评价或包含草稿。
+- 数值指标提供平均数、中位数、样本方差、样本标准差、最小值和最大值。
+- 分类指标提供选项数量与占比，不计算均值和方差。多选指标的占比合计可能超过 100%。
+- 未评分、不适用和无法判断不参与计算，零分参与计算。样本方差和标准差使用 `n−1`，有效数值不足两个时留空。
+
+清单 Excel 包含“评审清单”“指标统计”“统计口径”三个工作表，使用导出时的最新快照。文件下载后不会自动更新，也不包含 AI 评分或原始模型身份字段。
+
+成果导出的 CSV 是评分长表，JSONL 保留评价及复核历史；ZIP 另含量表、标注、AI 记录（如有）、HTML 报告与审计日志，可选择附带原始材料。ZIP 是结果包，目前不能一键恢复项目。
+
+## 可选模型 API
+
+人工评分和离线翻译无需 API。需要模型辅助时，在“软件设置”中填写服务商、模型名称、Base URL 和密钥，再点击“测试连接”。页面会显示保存、测试及成功或失败状态；仅保存配置不代表连接成功。
+
+接口使用 OpenAI 兼容的 Chat Completions 协议，请求地址为 `Base URL + /chat/completions`。服务商预设包括 DeepSeek、通义千问、OpenAI 和 Ollama，也可填写自定义地址。密钥存放在操作系统密钥库，不写入源代码或导出文件。模型需要返回兼容的 JSON 对象。
+
+| 项目模式 | 行为 |
+| --- | --- |
+| 严格独立盲评（默认） | 禁止模型评分和分析辅助；本地翻译仍可使用 |
+| AI 辅助 | 确认研究方案允许后，在工作台授权发送材料并主动调用证据核查、文本解释、理由整理或规则提取 |
+| 人机独立 | 先提交人工评价，再调用模型；原始人工评价锁定，AI 结果与后续复核分别保存 |
+
+连接测试只发送固定测试请求，不发送项目材料。工作台辅助调用会把相应材料发到配置的服务。AI 结果不会覆盖人工分数，接口失败不阻止人工评审。当前自动化验收使用模拟服务验证接口流程，未逐一验证外部服务商的实时兼容性。
+
+完整步骤、结果位置和常见错误见 [API 使用与测试指南](docs/API_TEST_GUIDE_CN.md)。
+
+## 数据保存与盲法
+
+项目数据库、原始文件、壁纸和翻译模型保存在 `data/`。备份时停止服务并复制整个目录；`BIOREVIEW_DATA` 可更改数据位置，`BIOREVIEW_TRANSLATION_MODEL` 可指定已安装的翻译模型目录。API 密钥由操作系统密钥库另行管理，不在该目录备份中。
+
+普通任务接口隐藏原始数据字典、源回答列名和 metadata。回答正文中的模型自述、文风或材料本身仍可能泄露身份，需要材料提供者检查。科研结果导出可能保留原始身份字段，应与盲评人员隔离保管。
+
+`data/`、`.env`、虚拟环境和构建产物均被 Git 忽略。本机导入的研究材料不会随代码提交上传。
+
+## 开发与验证
+
+后端采用 FastAPI + SQLite，前端采用 Vue 3 + TypeScript，Vite 负责构建。初始化完成后，开发时可保持后端运行，另开终端启动前端：
+
+```powershell
+Set-Location frontend
+npm run dev
+```
+
+在仓库根目录运行测试和构建：
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest tests.test_core tests.test_review_checklist -v
+.\.venv\Scripts\python.exe -m unittest tests.test_translation -v
+npm --prefix frontend run build
+```
+
+翻译测试含真实 CPU 推理，需要先安装离线模型。测试使用临时数据目录，覆盖导入、评分、锁定、复核、导出、统计口径与模型接口错误处理。
+
+| 目录 | 内容 |
+| --- | --- |
+| `backend/` | 后端接口、数据库、指标、翻译与统计 |
+| `frontend/` | 项目首页和评审界面 |
+| `examples/` | 虚构测试材料与导入模板 |
+| `docs/` | 截图与操作指南 |
+| `scripts/` | Windows 初始化、启动与模型安装 |
+| `tests/` | 核心流程、统计和翻译测试 |
+| `data/` | 本地运行数据，不提交到仓库 |
+
+## 当前限制与许可
+
+当前为单人本地 v0.1，无多人账号、云同步或生产网络鉴权，服务默认只监听 `127.0.0.1`。指标预设便于配置，不代表经过临床验证的官方量表。平台不自动完成多评审者一致性检验，也不将分类评分比例等同于 F1 或 AUC。
+
+代码采用 [Apache-2.0](LICENSE)。界面布局参考 [Homepage](https://github.com/gethomepage/homepage)，由 Vue 独立实现；未移植其第三方服务集成。字体、图标、翻译模型与用户提供图片的说明见 [第三方声明](THIRD_PARTY_NOTICES.md)。

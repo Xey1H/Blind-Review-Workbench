@@ -9,6 +9,75 @@ from backend.presets import scheme
 from backend.bookmarks import default_bookmarks
 
 class CoreFlow(unittest.TestCase):
+    def test_api_key_format_before_save_or_request(self):
+        settings={'provider':'DeepSeek','base_url':'https://example.invalid','model':'test','timeout':60,'temperature':.1}
+        with TestClient(app) as c, patch('backend.main.keyring.set_password') as save_key:
+            for invalid in ['请填写你的密钥','sk-abc def','sk-abc\ndef','   ']:
+                with self.subTest(invalid=invalid):
+                    r=c.put('/api/settings',json={**settings,'api_key':invalid})
+                    self.assertEqual(r.status_code,422)
+                    self.assertIn('API Key',r.json()['detail'])
+                    self.assertNotIn(invalid,r.json()['detail'])
+            save_key.assert_not_called()
+            self.assertEqual(c.put('/api/settings',json={**settings,'api_key':'  sk-example-test  '}).status_code,200)
+            save_key.assert_called_once_with('BioReview','api','sk-example-test')
+            self.assertEqual(c.put('/api/settings',json={**settings,'api_key':''}).status_code,200)
+            self.assertEqual(save_key.call_count,1)
+        with TestClient(app) as c, patch('backend.main.get_settings',return_value=settings), patch('backend.main.keyring.get_password',return_value='错误示例密钥'), patch('backend.main.httpx.AsyncClient') as client:
+            r=c.post('/api/settings/test')
+            self.assertEqual(r.status_code,422)
+            self.assertIn('API Key 格式无效',r.json()['detail'])
+            self.assertNotIn('JSON',r.json()['detail'])
+            client.assert_not_called()
+
+    def test_model_connection_feedback(self):
+        import httpx
+        settings={'provider':'DeepSeek','base_url':'https://example.invalid','model':'test','timeout':60,'temperature':.1}
+        request=httpx.Request('POST','https://example.invalid/chat/completions')
+        cases=[(httpx.ReadTimeout('PRIVATE_KEY_MUST_NOT_LEAK'), '超时'),
+               (httpx.ConnectError('PRIVATE_KEY_MUST_NOT_LEAK'), '无法连接'),
+               (httpx.Response(401,request=request),'API Key'),
+               (httpx.Response(402,request=request),'额度不足'),
+               (httpx.Response(404,request=request),'模型名称'),
+               (httpx.Response(429,request=request),'限制'),
+               (httpx.Response(200,request=request,json={'choices':[{'message':{'content':'not json'}}]}),'JSON')]
+        with TestClient(app) as c, patch('backend.main.get_settings',return_value=settings), patch('backend.main.keyring.get_password',return_value='mock-key'):
+            for outcome,expected in cases:
+                with self.subTest(expected=expected), patch('backend.main.httpx.AsyncClient') as factory:
+                    post=AsyncMock(side_effect=outcome) if isinstance(outcome,Exception) else AsyncMock(return_value=outcome)
+                    factory.return_value.__aenter__.return_value.post=post
+                    r=c.post('/api/settings/test')
+                    self.assertEqual(r.status_code,502)
+                    self.assertIn(expected,r.json()['detail'])
+                    self.assertNotIn('PRIVATE_KEY_MUST_NOT_LEAK',r.text)
+            with patch('backend.main.httpx.AsyncClient') as factory:
+                factory.return_value.__aenter__.return_value.post=AsyncMock(return_value=httpx.Response(200,request=request,json={'choices':[{'message':{'content':'{"connected":true}'}}]}))
+                self.assertEqual(c.post('/api/settings/test').json(),{'connected':True})
+
+    def test_checklist_api_and_excel(self):
+        from backend.main import save_task
+        with TestClient(app) as c:
+            p=c.post('/api/projects',json={'name':'清单接口测试'}).json()
+            base='/api/projects/'+p['id']
+            metric=p['metrics'][0]['id']
+            for i,value in enumerate(['1','3']):
+                save_task(p['id'],{'id':p['id']+str(i),'sample_id':'S'+str(i),'response_id':'R01','question':'=2+3',
+                                 'raw':{'model':'SECRET_IDENTITY'},'review':{'status':'completed','ratings':{metric:{'value':value}}}})
+            snapshot=c.get(base+'/checklist').json()
+            self.assertEqual(snapshot['statistics'][0]['mean'],2)
+            self.assertEqual(snapshot['statistics'][0]['variance'],2)
+            self.assertNotIn('SECRET_IDENTITY',str(snapshot))
+            wb=load_workbook(io.BytesIO(c.get(base+'/checklist.xlsx').content))
+            self.assertEqual(wb.sheetnames,['评审清单','指标统计','统计口径'])
+            self.assertEqual(wb['指标统计']['I2'].value,2)
+            sheet=wb['评审清单']
+            self.assertEqual(sheet['H2'].data_type,'s')
+            self.assertEqual(sheet['I2'].value,1)
+            self.assertEqual(sheet.freeze_panes,'A2')
+            self.assertEqual(c.get(base+'/checklist?basis=bad').status_code,422)
+            self.assertEqual(c.get('/api/projects/missing/checklist').status_code,404)
+            c.delete(base)
+
     def test_bookmark_upgrade_preserves_customizations(self):
         with TestClient(app) as c:
             p=c.post('/api/projects',json={'name':'旧版书签迁移'}).json()

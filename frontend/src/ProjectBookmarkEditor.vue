@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, nextTick } from 'vue'
-import { Plus, Pencil, Trash2, ExternalLink, Check, X } from 'lucide-vue-next'
+import { Plus, Pencil, Trash2, ExternalLink, Check, X, ArrowUp, ArrowDown } from 'lucide-vue-next'
 
 export type Bookmark = { id: string; name: string; url: string; description?: string; group?: string }
 const props = defineProps<{ modelValue: Bookmark[]; status?: string }>()
@@ -37,6 +37,7 @@ function save() {
   emit('update:modelValue', adding.value ? [...props.modelValue, link] : props.modelValue.map(b => b.id === link.id ? link : b))
   void close()
 }
+function reorder(index:number,delta:number){const rows=[...props.modelValue];const next=index+delta;if(next<0||next>=rows.length)return;[rows[index],rows[next]]=[rows[next],rows[index]];emit('update:modelValue',rows)}
 async function remove(id: string) {
   if (draft.value?.id === id) draft.value = null
   emit('update:modelValue', props.modelValue.filter(b => b.id !== id))
@@ -52,11 +53,11 @@ async function remove(id: string) {
       <button ref="addButton" type="button" @click="edit(null, $event)"><Plus :size="16"/>添加书签</button>
     </div>
     <ul v-if="modelValue.length" class="bookmark-editor-list">
-      <li v-for="b in modelValue" :key="b.id" class="bookmark-editor-row">
+      <li v-for="(b,index) in modelValue" :key="b.id" class="bookmark-editor-row">
         <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="`打开书签 ${b.name}（新标签页）`">
           <strong>{{ b.name }}</strong><span>{{ b.url }}</span>
         </a>
-        <div class="bookmark-row-actions">
+        <div class="bookmark-row-actions"><button type="button" :disabled="index===0" aria-label="上移书签" @click="reorder(index,-1)"><ArrowUp :size="16"/></button><button type="button" :disabled="index===modelValue.length-1" aria-label="下移书签" @click="reorder(index,1)"><ArrowDown :size="16"/></button>
           <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="`跳转 ${b.name}`" title="新标签页打开"><ExternalLink :size="16"/></a>
           <button type="button" :aria-label="`编辑书签 ${b.name}`" title="编辑" @click="edit(b, $event)"><Pencil :size="16"/></button>
           <button type="button" :aria-label="`删除书签 ${b.name}`" title="删除" @click="remove(b.id)"><Trash2 :size="16"/></button>
@@ -67,8 +68,8 @@ async function remove(id: string) {
     <form v-if="draft" class="bookmark-edit-form bookmark-add-form" @submit.prevent="save" :aria-label="adding ? '添加书签' : '编辑书签'">
       <label>名称<input ref="nameInput" v-model="draft.name" required maxlength="200" placeholder="例如：医学资料库"/></label>
       <label>网址<input v-model="draft.url" type="url" required placeholder="https://"/></label>
-      <label>说明（可选）<input v-model="draft.description"/></label>
-      <label>分组（可选）<input v-model="draft.group"/></label>
+
+
       <p v-if="error" role="alert">{{ error }}</p>
       <div><button type="submit"><Check :size="16"/>{{ adding ? '保存书签' : '保存修改' }}</button><button type="button" @click="close"><X :size="16"/>取消</button></div>
     </form>

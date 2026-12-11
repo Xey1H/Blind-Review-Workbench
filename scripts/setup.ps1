@@ -1,13 +1,22 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if (-not (Test-Path '.venv/Scripts/python.exe')) {
-    py -3.11 -m venv .venv
-    if ($LASTEXITCODE -ne 0) { throw 'Python 3.11 is required. Install it and retry.' }
+    $pythonCommand = $null
+    foreach ($candidate in @(@('py','-3.11'), @('python'), @('py','-3.12'))) {
+        $exe = $candidate[0]
+        $argsList = @($candidate | Select-Object -Skip 1)
+        if (-not (Get-Command $exe -ErrorAction SilentlyContinue)) { continue }
+        & $exe @argsList -c "import sys; sys.exit(0 if (3,11) <= sys.version_info[:2] <= (3,12) else 1)" 2>$null
+        if ($LASTEXITCODE -eq 0) { $pythonCommand = $candidate; break }
+    }
+    if (-not $pythonCommand) { throw 'Python 3.11 or 3.12 is required. Install Python or activate Conda and retry.' }
+    $exe = $pythonCommand[0]
+    $argsList = @($pythonCommand | Select-Object -Skip 1)
+    & $exe @argsList -m venv .venv
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create the virtual environment.' }
 }
 & ./.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
 if ($LASTEXITCODE -ne 0) { throw 'Python dependency installation failed.' }
-& ./.venv/Scripts/python.exe scripts/install_translation.py
-if ($LASTEXITCODE -ne 0) { throw 'Offline translation model installation failed.' }
 Push-Location frontend
 try {
     npm ci
@@ -15,4 +24,6 @@ try {
     npm run build
     if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
 } finally { Pop-Location }
-Write-Host 'Setup complete. Run: powershell -ExecutionPolicy Bypass -File scripts/start.ps1'
+& ./.venv/Scripts/python.exe scripts/install_translation.py
+if ($LASTEXITCODE -ne 0) { Write-Warning 'Core installed. Translation unavailable. Retry later: .\.venv\Scripts\python.exe scripts/install_translation.py' }
+Write-Host 'Setup complete. Run scripts/start.ps1'

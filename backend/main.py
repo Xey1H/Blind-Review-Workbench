@@ -126,6 +126,10 @@ def system_status():
     return {'cpu':psutil.cpu_percent(),'memory_used':memory.used,'memory_total':memory.total,'memory_percent':memory.percent,'disk_free':disk.free,'disk_total':disk.total,'disk_percent':disk.percent}
 @app.get('/api/health')
 def health(): return {'ok':True}
+@app.get('/api/import-template/{fmt}')
+def import_template(fmt:Literal['csv','xlsx']):
+    path=ROOT/'examples'/('import_template.'+fmt)
+    return FileResponse(path,filename=path.name)
 @app.get('/api/presets')
 def presets():
     with conn() as db: r=db.execute("SELECT body FROM settings WHERE id='templates'").fetchone()
@@ -197,11 +201,22 @@ def parse_file(name,content):
     if ext=='.xlsx':
         ws=load_workbook(io.BytesIO(content),read_only=True,data_only=True).active; rows=list(ws.values)
         if not rows: return []
-        keys=[str(x or '') for x in rows[0]]
+        # Drop only entirely empty trailing columns; an interior unnamed column is an error.
+        width=max((i+1 for row in rows for i,v in enumerate(row) if v is not None and str(v).strip()),default=0)
+        keys=[str(x if x is not None else '').strip() for x in rows[0][:width]]
+        if not keys or any(not k for k in keys): raise ValueError('Excel 存在未命名的数据列，请补全表头')
         if len(set(keys))!=len(keys): raise ValueError('Excel 列名重复')
-        return [dict(zip(keys,[str(v) if v is not None else '' for v in row])) for row in rows[1:] if any(v is not None for v in row)]
+        return [dict(zip(keys,[str(v) if v is not None else '' for v in row[:width]])) for row in rows[1:] if any(v is not None and str(v).strip() for v in row[:width])]
+    if ext=='.csv':
+        try: text=content.decode('utf-8-sig')
+        except UnicodeDecodeError: text=content.decode('gb18030')
+        reader=csv.DictReader(io.StringIO(text))
+        keys=[k.strip() for k in (reader.fieldnames or [])]
+        if not keys or any(not k for k in keys): raise ValueError('CSV 表头不能为空')
+        if len(set(keys))!=len(keys): raise ValueError('CSV 列名重复')
+        reader.fieldnames=keys
+        return list(reader)
     text=content.decode('utf-8-sig')
-    if ext=='.csv': return list(csv.DictReader(io.StringIO(text)))
     if ext=='.json':
         rows=json.loads(text); return rows if isinstance(rows,list) else rows.get('data',[])
     if ext=='.jsonl': return [json.loads(l) for l in text.splitlines() if l.strip()]

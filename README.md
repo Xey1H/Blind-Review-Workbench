@@ -20,6 +20,8 @@
 
 需要 Windows、Python 3.11 和 Node.js 22 或 24。在 PowerShell 中执行：
 
+Windows 也可双击根目录的“首次安装.bat”，安装后双击“启动 BioReview.bat”。脚本优先查找 Python 3.11，找不到时检查当前 `python` 或 Python 3.12。启动时等待服务就绪再打开浏览器；8000 端口被占用时会提示关闭原有服务。
+
 ```powershell
 git clone https://github.com/Xey1H/Blind-Review-Workbench.git
 Set-Location -LiteralPath .\Blind-Review-Workbench
@@ -28,6 +30,8 @@ powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 ```
 
 首次初始化会安装依赖、构建前端，并下载约 71 MB 的离线英译中模型，需要联网。后续启动只需在项目目录运行：
+
+离线模型下载失败不会中断核心应用安装；可稍后运行 `.\.venv\Scripts\python.exe scripts/install_translation.py` 补装翻译模型。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/start.ps1
@@ -51,6 +55,8 @@ powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 ### 工作台操作
 
 评价面板一次显示一个指标。数字键选择选项，`Enter` 进入理由，填写后再按 `Enter` 检查并进入下一项；`Shift + Enter` 换行。`N` 和 `U` 分别选择不适用、无法判断，以量表配置为准。必填项未完成时不会推进。
+
+指标进度按钮可直接跳转。等级含义和必填理由随选择显示，提交前会定位首个缺漏指标。任务筛选同时控制按钮、快捷键和提交后的跳转；最后一条未完成任务使用“提交并完成”。评分标准问号中可查看快捷键说明。
 
 `Ctrl + Enter` 提交并进入下一条，`Alt + ←/→` 切换任务。保存草稿不等于提交。选中回答原文可添加错误标注；A/B 回答在中栏分节展示。
 

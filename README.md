@@ -2,11 +2,24 @@
 
 本地运行的医学 AI 回答人工盲评工作台。
 
-把问题、模型回答和参考证据导入项目后，评审者可以逐项评分、记录理由并标注错误，再导出结果做统计分析。人工评审无需 API；项目数据保存在本机 SQLite。当前版本面向单人使用。
+把问题、模型回答和参考证据导入项目后，评审者可以逐项评分、记录理由并标注错误，再导出结果做统计分析。人工评审无需 API；项目数据保存在本机 SQLite。支持单人评审和通过文件分发、回收的离线多人评审。
 
 ![BioReview 三栏评审工作台](docs/workbench-dark.png)
 
 [快速启动](#快速启动) · [评审流程](#评审流程) · [API 操作指南](docs/API_TEST_GUIDE_CN.md) · [详细中文说明](README_CN.md)
+
+## 项目管理与协作
+
+进入项目，打开「结果与工具 → 项目管理与协作」。可以下载备份、恢复快照、复制量表和任务，或发起独立评审。完整步骤见 [离线协作与恢复指南](docs/RESEARCH_CN.md)。
+
+| 文件 | 用途 | 打开位置 |
+| --- | --- | --- |
+| .bioreview | 项目备份，含原始材料和评审记录 | 首页 → 导入与回收站 |
+| .brtask | 每人一份的匿名任务包 | 评审者首页 → 导入与回收站 |
+| .brresult | 已提交的最新人工评价 | 负责人原项目 → 项目管理与协作 → 多人评审 |
+| .zip | 科研分析结果 | 用压缩软件解压查看 |
+
+请只向评审者发送任务包。正文、量表和参考资料仍需人工检查。备份和交换文件未加密，请使用可信的存储和传输方式。
 
 ## 可以用来做什么
 
@@ -45,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 
 1. **新建项目。** 填写项目名和评审者名称。名称也可在齿轮 → 自定义首页 → 用户名称中按项目修改。
 2. **导入材料。** 上传文件，检查预览并确认问题、回答和证据的字段映射。
-3. **配置量表。** 选择内置模板或自定义指标。第一条正式评价提交后量表锁定；需要更换标准时另建项目。
+3. **配置量表。** 选择内置模板或自定义指标。首次提交或分发后材料与量表锁定；需要更换标准时另建项目。
 4. **进入盲评工作台。** 左栏阅读材料，中栏阅读匿名回答，右栏逐项评分和填写理由。草稿自动保存，正式完成后点击“提交并下一条”。
 5. **检查结果。** 返回项目打开评审清单，手动刷新后查看评分与统计；需要处理疑难任务时进入结果复核。
 6. **导出。** 清单页下载 Excel；成果导出页提供 XLSX、CSV、JSONL 和 ZIP。
@@ -131,7 +144,7 @@ npm run dev
 在仓库根目录运行测试和构建：
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_core tests.test_review_checklist -v
+.\.venv\Scripts\python.exe -m unittest tests.test_core tests.test_review_checklist tests.test_research tests.test_import_formats -v
 .\.venv\Scripts\python.exe -m unittest tests.test_translation -v
 npm --prefix frontend run build
 ```
@@ -150,6 +163,6 @@ npm --prefix frontend run build
 
 ## 当前限制与许可
 
-当前为单人本地 v0.1，无多人账号、云同步或生产网络鉴权，服务默认只监听 `127.0.0.1`。指标预设便于配置，不代表经过临床验证的官方量表。平台不自动完成多评审者一致性检验，也不将分类评分比例等同于 F1 或 AUC。
+v0.2 每台设备运行本地实例，离线交换评审包，无在线账号、云同步或生产网络鉴权，服务默认只监听 `127.0.0.1`。指标预设便于配置，不代表经过临床验证的官方量表。多人一致性仅纳入已回收的独立评分，具体计算口径见协作指南。
 
 代码采用 [Apache-2.0](LICENSE)。界面布局参考 [Homepage](https://github.com/gethomepage/homepage)，由 Vue 独立实现；未移植其第三方服务集成。字体、图标、翻译模型与用户提供图片的说明见 [第三方声明](THIRD_PARTY_NOTICES.md)。

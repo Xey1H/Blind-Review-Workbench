@@ -20,7 +20,7 @@ export function ratingProblem(m:Obj,r:Obj={},includeReason=true):string {
  return includeReason&&reasonRequirement(m,v)&&!String(r.reason||'').trim()?'此评分需要填写评价理由。':''
 }
 export function filteredRows(tasks:Obj[],filter:string):Obj[] {
- return tasks.map((v,index):Obj=>({...v,index})).filter(v=>filter==='all'||(filter==='flagged'?v.review?.flag||(v.disagreement&&!v.disagreement_resolved):filter==='completed'?v.review?.status==='completed':v.review?.status!=='completed'))
+ return tasks.map((v,index):Obj=>({...v,index})).filter(v=>filter==='all'||(filter==='flagged'?(v.revised_review||v.review)?.flag||(v.disagreement&&!v.disagreement_resolved):filter==='completed'?v.review?.status==='completed':v.review?.status!=='completed'))
 }
 export function adjacentIndex(rows:Obj[],position:number,delta:number):number {
  const i=rows.findIndex(r=>r.index===position),next=rows[i+delta]

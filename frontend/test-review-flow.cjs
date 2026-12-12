@@ -22,3 +22,8 @@ const numeric={required:true,scheme:{kind:'numeric',min:0,max:5,step:0.5}};
 assert.equal(ratingProblem(numeric,{value:0}),'');
 assert.ok(ratingProblem(numeric,{value:0.3}));
 console.log('PASS: filtering, resolved flags, navigation bounds, dynamic reasons, allowed options and numeric validation');
+
+assert.deepEqual(filteredRows([
+  {review:{flag:true},revised_review:{flag:false}},
+  {review:{flag:false},revised_review:{flag:true}}
+], 'flagged').map(row=>row.index),[1]);

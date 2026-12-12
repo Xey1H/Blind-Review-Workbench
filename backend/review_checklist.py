@@ -1,6 +1,7 @@
 """Read-only, blinded review snapshots shared by the live grid and Excel export."""
 import math
 from collections import Counter
+from .review_state import author, pending
 from datetime import datetime, timezone
 from statistics import mean, median, variance, stdev
 
@@ -27,9 +28,9 @@ def build_checklist(project, tasks, basis='latest', include_drafts=False):
         status = review.get('status', 'unreviewed')
         rows.append({
             'id': task['id'], 'sample_id': task['sample_id'], 'response_id': task['response_id'],
-            'question': task.get('question', ''), 'reviewer': project['reviewer_id'],
+            'question': task.get('question', ''), 'reviewer': author(project,review),
             'status': status, 'basis': '复核评价' if revised else '原始评价',
-            'flag': bool(review.get('flag') or (task.get('disagreement') and not task.get('disagreement_resolved'))),
+            'flag': pending(task),
             'included': status == 'completed' or (include_drafts and status == 'draft'),
             'notes': review.get('notes', ''),
             'ratings': {m['id']: {'value': review.get('ratings', {}).get(m['id'], {}).get('value'),

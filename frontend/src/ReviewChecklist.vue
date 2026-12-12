@@ -2,6 +2,7 @@
 import { ref, computed, watch, onBeforeUnmount, nextTick } from 'vue'
 import { Download, RefreshCw, Search, FileSpreadsheet } from 'lucide-vue-next'
 type Obj = Record<string, any>
+const emit = defineEmits<{locate:[id:string]}>()
 const props = defineProps<{ projectId: string }>()
 const data = ref<Obj | null>(null), error = ref(''), loading = ref(false), downloading = ref(false)
 const basis = ref('latest'), includeDrafts = ref(false), tab = ref('list'), search = ref(''), reasons = ref(false)
@@ -72,7 +73,7 @@ onBeforeUnmount(() => { active = false; controller?.abort() })
         <p v-else-if="!rows.length" class="checklist-message">没有匹配的任务，请调整搜索内容。</p>
         <div v-else class="checklist-table-scroll" tabindex="0" aria-label="评分清单，可横向滚动">
           <table class="checklist-table"><caption class="checklist-sr">当前项目的人工评分清单</caption><thead><tr><th scope="col">样本 / 回答</th><th scope="col">状态 / 来源</th><th v-for="m in data.metrics" :key="m.id" scope="col">{{ m.name }}</th></tr></thead><tbody>
-            <tr v-for="row in rows" :key="row.id"><th scope="row"><strong>{{ row.sample_id }} / {{ row.response_id }}</strong><span v-if="row.flag">待复核</span></th><td>{{ status(row.status) }}<small>{{ row.basis }} · {{ row.included ? '纳入统计' : '未纳入统计' }}</small></td><td v-for="m in data.metrics" :key="m.id"><span>{{ row.ratings[m.id].label }}</span><p v-if="reasons && row.ratings[m.id].reason" class="checklist-reason">{{ row.ratings[m.id].reason }}</p></td></tr>
+            <tr v-for="row in rows" :key="row.id"><th scope="row"><button class="text-button" title="定位任务并返回项目" @click="emit('locate',row.id)">{{ row.sample_id }} / {{ row.response_id }}</button><span v-if="row.flag">待复核</span></th><td>{{ status(row.status) }}<small>{{ row.basis }} · {{ row.included ? '纳入统计' : '未纳入统计' }}</small></td><td v-for="m in data.metrics" :key="m.id"><span>{{ row.ratings[m.id].label }}</span><p v-if="reasons && row.ratings[m.id].reason" class="checklist-reason">{{ row.ratings[m.id].reason }}</p></td></tr>
           </tbody></table>
         </div>
       </div>

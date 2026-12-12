@@ -145,8 +145,10 @@ class CoreFlow(unittest.TestCase):
             csvrows=list(csv.DictReader(io.StringIO(c.get(base+'/export/csv').content.decode('utf-8-sig'))));self.assertEqual(len(csvrows),4);self.assertEqual(csvrows[0]['sample_id'],'S001');self.assertEqual(csvrows[1]['metric_id'],'custom_risk');self.assertEqual(csvrows[0]['reviewer_id'],'R-007')
             wb=load_workbook(io.BytesIO(c.get(base+'/export/xlsx').content));self.assertEqual(len(wb.sheetnames),6);self.assertIn('custom_risk',[x.value for x in wb['评审结果'][1]])
             line=json.loads(c.get(base+'/export/jsonl').content.decode());self.assertEqual(line['sample_id'],'S001');self.assertEqual(line['review']['ratings']['custom_risk']['value'],'no');self.assertEqual(line['revised_review']['opinion'],'复核意见');self.assertTrue(line['disagreement'])
+            self.assertEqual(c.get(base+'/export/zip?include_raw=true').status_code,409)
+            self.assertEqual(c.post(base+'/reveal',json={'name':p['name']}).status_code,200)
             z=zipfile.ZipFile(io.BytesIO(c.get(base+'/export/zip?include_raw=true').content));self.assertIn('review_report.html',z.namelist());self.assertTrue(any(n.startswith('originals/') for n in z.namelist()));self.assertNotIn('api_key',z.read('review_config.json').decode())
-            with conn() as db:self.assertEqual(db.execute('SELECT count(*) FROM tasks').fetchone()[0],1)
+            with conn() as db:self.assertEqual(db.execute('SELECT count(*) FROM tasks WHERE project_id=?',(p['id'],)).fetchone()[0],1)
             # Blank, unknown and not applicable remain distinct in exports.
             for kind in ('clinical','evidence','pairwise'):self.assertEqual(c.post('/api/demo/'+kind).status_code,200)
             demo=c.post('/api/demo/clinical').json();demo_base='/api/projects/'+demo['id'];before=c.get(demo_base+'/tasks').json()

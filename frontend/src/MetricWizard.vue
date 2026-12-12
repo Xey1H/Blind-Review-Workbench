@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,watch,nextTick,onMounted,onBeforeUnmount} from 'vue'
-import {ChevronLeft,ChevronRight,CheckCircle2,CornerDownLeft} from 'lucide-vue-next'
+import {ChevronLeft,ChevronRight,Check,CheckCircle2,CornerDownLeft,CircleAlert} from 'lucide-vue-next'
 import {ratingProblem,reasonRequirement} from './reviewFlow'
 
 type Obj=Record<string,any>
@@ -26,6 +26,12 @@ const anchorHint=computed(()=>{
 function validateAll(){const i=props.metrics.findIndex(m=>validation(m));if(i<0)return true;move(i);message.value=validation(props.metrics[i]);return false}
 defineExpose({validateAll})
 const completed=computed(()=>props.metrics.filter(m=>!validation(m)).length)
+const remaining=computed(()=>props.metrics.length-completed.value)
+function summaryIssue(m:Obj){
+ if(!validation(m))return ''
+ if(missing(props.modelValue[m.id]?.value))return '缺少评分'
+ return validation(m,false)?'评分无效':'需填写理由'
+}
 function displayScore(m:Obj){const value=props.modelValue[m.id]?.value;const label=(v:any)=>v==='na'?(en.value?'Not applicable':'不适用'):v==='unknown'?(en.value?'Cannot judge':'无法判断'):m.scheme.options.find((o:Obj)=>String(o.value)===String(v))?.label??String(v);return missing(value)?(en.value?'Not rated':'未评'):Array.isArray(value)?value.map(label).join('、'):label(value)}
 function update(patch:Obj){if(props.disabled||props.busy||!metric.value)return;message.value='';emit('update:modelValue',{...props.modelValue,[metric.value.id]:{...rating.value,...patch}})}
 function pick(value:any){if(multiple.value){const values=Array.isArray(rating.value.value)?[...rating.value.value]:[];update({value:values.includes(value)?values.filter(v=>v!==value):[...values,value]})}else update({value});stage.value='score'}
@@ -68,7 +74,7 @@ onBeforeUnmount(()=>window.removeEventListener('keydown',keydown))
 <template>
  <div ref="panel" class="metric-wizard" tabindex="-1" aria-label="逐项评价">
   <div class="metric-wizard-progress"><span>{{en?'Metric':'当前指标'}} <strong>{{Math.min(index+1,metrics.length)}} / {{metrics.length}}</strong></span><span>{{completed}} {{en?'ready':'项已填写'}}</span></div>
-  <div class="metric-step-track"><button v-for="(m,i) in metrics" :key="m.id" type="button" :disabled="busy" :title="m.name" :aria-label="'查看指标 '+m.name" :aria-current="i===index?'step':undefined" :class="{active:i===index,done:!validation(m)}" @click="move(i)">{{i+1}}</button></div>
+  <div class="metric-step-track"><button v-for="(m,i) in metrics" :key="m.id" type="button" :disabled="busy" :title="m.name" :aria-label="'查看指标 '+m.name+(!validation(m)?'，已填写':'')" :aria-current="i===index?'step':undefined" :class="{active:i===index,done:!validation(m)}" @click="move(i)">{{i+1}}<Check v-if="!validation(m)" :size="11" aria-hidden="true"/></button></div>
   <template v-if="metric&&!summary">
    <div class="metric-step-title"><h3>{{en?(metric.name_en||metric.name):metric.name}}<span v-if="metric.required" class="required"> *</span></h3><small>{{metric.scheme.kind==='numeric'?`${metric.scheme.min}–${metric.scheme.max}`:metric.scheme.kind==='level'?`${metric.scheme.options.length} 级评分`:multiple?'多选判断':'单选判断'}}</small></div>
    <p class="metric-definition">{{metric.definition}}</p>
@@ -85,6 +91,15 @@ onBeforeUnmount(()=>window.removeEventListener('keydown',keydown))
    <div class="metric-step-navigation"><button class="secondary" :disabled="index===0||busy" @click="move(index-1)"><ChevronLeft :size="14"/>{{en?'Previous':'上一指标'}}</button><button class="primary" :disabled="busy" @click="advance">{{index===metrics.length-1?(en?'Finish metrics':'完成本条指标'):(en?'Next metric':'下一指标')}}<CornerDownLeft :size="14"/></button></div>
    <p class="metric-next-preview">{{index<metrics.length-1?'下一项：'+metrics[index+1].name:'完成后检查并提交本条评价。'}}</p>
   </template>
-  <div v-else class="metric-wizard-summary"><CheckCircle2 :size="28"/><h3>{{en?'Metrics ready for review':'本条指标已填写'}}</h3><p>{{en?'Check your ratings, then submit below.':'检查评分后，点击下方“提交并下一条”，或按 Ctrl + Enter。'}}</p><button v-for="(m,i) in metrics" :key="m.id" class="metric-summary-row" @click="move(i)"><span>{{m.name}}</span><strong>{{displayScore(m)}}</strong><ChevronRight :size="14"/></button></div>
+  <div v-else class="metric-wizard-summary" :class="{'summary-incomplete':remaining}">
+   <CircleAlert v-if="remaining" :size="26"/><CheckCircle2 v-else :size="26"/>
+   <h3>{{remaining?`还有 ${remaining} 项待补充`:en?'Metrics ready for review':'本条指标已填写'}}</h3>
+   <p>{{remaining?'点击对应指标继续填写。':'检查评分后，可用下方按钮或 Ctrl + Enter 提交。'}}</p>
+   <button v-for="(m,i) in metrics" :key="m.id" class="metric-summary-row" @click="move(i)">
+    <span class="metric-summary-copy"><span>{{m.name}}</span><small v-if="modelValue[m.id]?.reason">{{modelValue[m.id].reason}}</small></span>
+    <span class="metric-summary-value"><strong>{{displayScore(m)}}</strong><small v-if="summaryIssue(m)" class="metric-summary-issue">{{summaryIssue(m)}}</small></span>
+    <ChevronRight :size="14"/>
+   </button>
+  </div>
  </div>
 </template>

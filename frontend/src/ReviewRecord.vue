@@ -1,13 +1,33 @@
 <script setup lang="ts">
 type Obj=Record<string,any>
-const props=defineProps<{data:Obj,metrics:Obj[],human?:Obj}>()
+defineProps<{data:Obj,metrics:Obj[],human?:Obj,comparison?:'AI'}>()
 const labels:Obj={summary:'摘要',evidence:'证据',unknown_reason:'无法判断原因',metrics:'建议指标',reason:'理由',value:'评分',definition:'定义',name:'名称',translations:'译文'}
 function display(value:any):string{if(value==null||value==='')return '—';if(Array.isArray(value))return value.map(display).join('\n');if(typeof value==='object')return Object.entries(value).map(([k,v])=>(labels[k]||k)+'：'+display(v)).join('\n');return String(value)}
-function score(m:Obj,r:Obj|undefined){const v=r?.value;return m.scheme.options.find((o:Obj)=>String(o.value)===String(v))?.label??display(v)}
+function score(m:Obj,r:Obj|undefined){
+ const label=(value:any)=>{
+  if(value==='na')return '不适用'
+  if(value==='unknown')return '无法判断'
+  return m.scheme.options?.find((o:Obj)=>String(o.value)===String(value))?.label??display(value)
+ }
+ const value=r?.value
+ return Array.isArray(value)?value.map(label).join('、')||'—':label(value)
+}
+function differs(a:any,b:any){
+ const normalized=(value:any)=>Array.isArray(value)?value.map(String).sort():value==null?'':String(value)
+ return JSON.stringify(normalized(a))!==JSON.stringify(normalized(b))
+}
 </script>
 <template>
  <div class="review-record">
-  <table v-if="data.ratings" class="checklist-table"><thead><tr><th>指标</th><th v-if="human">医生评分</th><th>本轮评分</th><th>理由与证据</th></tr></thead><tbody><tr v-for="m in metrics" :key="m.id"><th>{{m.name}}</th><td v-if="human">{{score(m,human[m.id])}}</td><td>{{score(m,data.ratings[m.id])}}<strong v-if="human&&JSON.stringify(human[m.id]?.value)!==JSON.stringify(data.ratings[m.id]?.value)"> · 分歧</strong></td><td>{{data.ratings[m.id]?.reason||'—'}}<p v-if="data.ratings[m.id]?.evidence">证据：{{display(data.ratings[m.id].evidence)}}</p><p v-if="data.ratings[m.id]?.unknown_reason">无法判断：{{display(data.ratings[m.id].unknown_reason)}}</p></td></tr></tbody></table>
+  <ul v-if="data.ratings" class="record-metrics">
+   <li v-for="m in metrics" :key="m.id" class="record-metric">
+    <div class="record-metric-heading"><strong>{{m.name}}</strong><span v-if="human&&differs(human[m.id]?.value,data.ratings[m.id]?.value)" class="record-difference">{{comparison==='AI'?'分歧':'有变化'}}</span></div>
+    <div class="record-scores"><span v-if="human">{{comparison==='AI'?'医生':'上一轮'}} <b>{{score(m,human[m.id])}}</b></span><span>{{comparison==='AI'?'AI':'本轮'}} <b>{{score(m,data.ratings[m.id])}}</b></span></div>
+    <p v-if="data.ratings[m.id]?.reason">{{display(data.ratings[m.id].reason)}}</p>
+    <p v-if="data.ratings[m.id]?.evidence"><strong>证据</strong> {{display(data.ratings[m.id].evidence)}}</p>
+    <p v-if="data.ratings[m.id]?.unknown_reason"><strong>无法判断原因</strong> {{display(data.ratings[m.id].unknown_reason)}}</p>
+   </li>
+  </ul>
   <template v-for="(v,k) in data" :key="k"><section v-if="k!=='ratings'&&v!=null&&v!==''"><h4>{{labels[k]||k}}</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{display(v)}}</p></section></template>
   <details><summary>查看原始数据结构</summary><pre>{{JSON.stringify(data,null,2)}}</pre></details>
  </div>

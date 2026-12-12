@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
+import ModelReport from './ModelReport.vue'
 import { Archive, Download, Users, Files, Eye, RotateCcw, Upload, CheckCircle2 } from 'lucide-vue-next'
 
 type Row=Record<string,any>
@@ -11,11 +12,44 @@ const loading=ref(false), error=ref(''), status=ref(''), name=ref(''), mode=ref(
 const count=ref(Math.min(10,props.tasks.length)), search=ref(''), page=ref(0), specialty=ref('')
 const team=ref<Row>({issued:[],reviewers:[],metrics:[],differences:[]})
 const trash=ref<Row[]>([]), snapshots=ref<Row[]>([]), mapping=ref<Row[]>([])
+const password=ref(''),repeatPassword=ref(''),encrypted=ref(true),names=ref(''),overlap=ref(2),repeat=ref(0),due=ref(''),gold=ref(false)
+const build=ref<Row>({})
+const deadline=computed(()=>{
+ const date=props.project?.due
+ if(!date)return ''
+ const days=Math.ceil((new Date(date+'T23:59:59').getTime()-Date.now())/86400000)
+ return date+(days<=0?' · 已到期':days<=3?' · 即将到期':'')
+})
+function allocate(){
+ run(async()=>{
+  if(!await confirm('确认均衡分配','生成后材料、量表和分配名单会锁定。请确认已检查正文中的个人与模型身份信息。','生成任务包'))return
+  await request(base+'/allocate',{names:names.value.trim().split(/[，,\s]+/),overlap:overlap.value,repeat:repeat.value,due:due.value,gold:gold.value},'assignments.zip')
+  await reload();emit('refresh')
+ })
+}
+function backup(){
+ run(async()=>{
+  if(!encrypted.value&&!await confirm('导出未加密文件','文件包含原始材料、身份映射和评分，请确认保存位置。','继续下载'))return
+  await request(base+'/backup',encrypted.value?{password:password.value}:undefined,'BioReview-'+props.project!.id.slice(0,8)+'.bioreview')
+  password.value='';repeatPassword.value=''
+ })
+}
+function upgrade(e:Event){
+ const input=e.target as HTMLInputElement
+ const f=input.files?.[0];input.value=''
+ if(!f)return
+ run(async()=>{
+  if(!await confirm('验证并安装更新','请先下载重要项目的备份。更新将在退出并重新启动程序后生效，数据目录保持不变。','验证并安装'))return
+  const form=new FormData();form.append('file',f)
+  const result=await request('/update',form)
+  status.value='已安装 '+result.version+'，请关闭程序窗口并重新启动。'
+ })
+}
 const last=computed(()=>props.project?.imports?.at(-1))
 const tabs=computed(()=>[
  {id:'storage',label:'备份与恢复',icon:Archive},
  {id:'team',label:props.project?.assignment?'回传评分':'多人评审',icon:Users},
- ...props.project?.assignment?[]:[{id:'data',label:'材料与复制',icon:Files},{id:'blind',label:'揭盲',icon:Eye}]
+ ...props.project?.assignment?[]:[{id:'data',label:'材料与复制',icon:Files},{id:'blind',label:'揭盲与报告',icon:Eye}]
 ])
 const rows=computed(()=>props.tasks.filter(t=>(!specialty.value||t.specialty===specialty.value)&&
  [t.sample_id,t.response_id,t.question,t.response,t.response_b].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())))
@@ -46,7 +80,7 @@ async function request(path:string,body?:Row|FormData,filename?:string){
  status.value='已生成 '+filename
 }
 async function reload(){
- if(!base){trash.value=await request('/trash');return}
+ if(!base){trash.value=await request('/trash');build.value=await request('/version');return}
  snapshots.value=await request(base+'/snapshots')
  if(!props.project?.assignment){
   team.value=await request(base+'/team')
@@ -60,9 +94,10 @@ function upload(e:Event,merge=false){
  if(!file)return
  run(async()=>{
   const data=new FormData();data.append('file',file)
+  if(!merge&&password.value)data.append('password',password.value)
   const r=await request(merge?base+'/merge':'/restore',data)
   if(!merge){emit('open',r.id);return}
-  status.value='已合并 '+r.reviewer+' 的独立评分';await reload();emit('refresh')
+  status.value=r.progress?'已更新 '+r.reviewer+' 的进度':'已合并 '+r.reviewer+' 的独立评分';await reload();emit('refresh')
  })
 }
 async function confirm(title:string,message:string,confirmLabel:string,expected?:string){
@@ -127,8 +162,15 @@ onMounted(()=>run(reload))
   <fieldset :disabled="loading">
    <template v-if="!project">
     <section class="form-panel">
-     <h2>打开项目文件</h2><p>选择项目备份（.bioreview）或负责人发来的匿名任务包（.brtask）。导入会新建项目，保留现有数据。</p>
-     <label class="file-select"><Upload :size="18"/>选择本地文件<input type="file" accept=".bioreview,.brtask" @change="upload($event)"/></label>
+     <h2>打开项目文件</h2><p>{{build.reviewer?'轻量端支持匿名任务包（.brtask）和评审者备份，不含离线翻译。':'选择项目备份（.bioreview）或负责人发来的匿名任务包（.brtask）。'}}导入会新建项目，保留现有数据。</p>
+     <label>备份口令（未加密或任务包请留空）<input type="password" v-model="password" autocomplete="off"/></label><br/><label class="file-select"><Upload :size="18"/>选择本地文件<input type="file" accept=".bioreview,.brtask" @change="upload($event)"/></label>
+    </section>
+    <section class="form-panel">
+     <h2>软件更新 · v{{build.version}}</h2>
+     <p v-if="build.portable">从项目发布页或研究负责人获取同平台的签名更新包，选择本地文件即可离线升级。</p>
+     <p v-else>当前是源码版。免安装版可从这里导入签名更新包。</p>
+     <div class="manager-actions"><a class="secondary" href="https://github.com/Xey1H/Blind-Review-Workbench/releases" target="_blank" rel="noopener noreferrer">查看发布版本</a>
+     <label v-if="build.portable" class="file-select">安装更新包<input type="file" accept=".brupdate" @change="upgrade"/></label></div>
     </section>
     <section class="form-panel">
      <h2>回收站 · {{trash.length}}</h2><p v-if="!trash.length">回收站为空</p>
@@ -139,12 +181,14 @@ onMounted(()=>run(reload))
    </template>
    <template v-else-if="tab==='storage'">
     <section class="form-panel">
-     <h2>项目备份</h2><p>保存材料、附件、评分、复核历史、量表和协作记录。文件未加密，请妥善保管。换电脑后从首页「导入与回收站」恢复。</p>
-     <button class="primary" @click="run(()=>request(base+'/backup',undefined,'BioReview-'+project!.id.slice(0,8)+'.bioreview'))"><Download :size="16"/>下载项目备份</button>
+     <h2>项目备份</h2><p>保存材料、附件、评分、复核历史、量表和协作记录。加密后请妥善保管口令，丢失后无法找回。换电脑后从首页「导入与回收站」恢复。</p>
+     <label class="compact-check"><input type="checkbox" v-model="encrypted"/>使用口令加密备份</label>
+     <div v-if="encrypted" class="manager-actions"><input v-model="password" type="password" placeholder="备份口令，至少 10 个字符" autocomplete="new-password"/><input v-model="repeatPassword" type="password" placeholder="再次输入口令" autocomplete="new-password"/><span v-if="repeatPassword&&password!==repeatPassword">两次口令不一致</span></div>
+     <button class="primary" :disabled="encrypted&&(password.length<10||password!==repeatPassword)" @click="backup"><Download :size="16"/>{{encrypted?'下载加密备份':'下载未加密备份'}}</button>
     </section>
     <section class="form-panel">
      <div class="section-heading"><h2>本机快照</h2><button class="secondary" @click="run(async()=>{snapshots=await request(base+'/snapshots',{});status='已保存本机快照'})">保存快照</button></div>
-     <p>每完成 20 条、完成全部任务时，以及首次分发、合并、撤销导入和揭盲前自动保存。保留最近 5 份，恢复时会建立独立副本。</p>
+     <p>每完成 20 条、完成全部任务时，以及首次分发、合并、撤销导入和揭盲前自动保存。保留最近 5 份，恢复时会建立独立副本。本机快照和工作数据库未加密。</p>
      <div v-for="s in snapshots" :key="s.id" class="manager-row"><strong>{{when(s.time*1000)}}</strong><span>{{(s.size/1024).toFixed(1)}} KB</span>
       <button class="secondary" @click="run(async()=>emit('open',(await request(base+'/snapshots/'+s.id,{})).id))"><RotateCcw :size="15"/>恢复为副本</button>
      </div>
@@ -171,19 +215,33 @@ onMounted(()=>run(reload))
      <h2>回传独立评分 · {{project.assignment.reviewer}}</h2>
      <p>完成全部任务并清除待复核标记后，下载结果包并交给负责人。仅回传最新人工评价。</p>
      <button class="primary" @click="run(()=>request(base+'/return',undefined,project!.assignment.reviewer+'.brresult'))"><Download :size="16"/>下载回传包</button>
+     <button class="secondary" @click="run(()=>request(base+'/progress',undefined,project!.assignment.reviewer+'.brprogress'))">导出进度（不含评分）</button>
     </section>
     <template v-else>
      <section class="form-panel">
       <h2>离线分发 · 已回收 {{team.reviewers.length}} / {{team.issued.length}}</h2>
       <p>为每位评审者使用不同编号。任务包会替换样本与回答编号，保留正文和量表，请自行检查正文中的身份信息。评审者从首页导入后，在此页回传。</p>
-      <form v-if="!project.revealed_at" class="manager-actions" @submit.prevent="issue">
+      <details v-if="!team.issued.length&&!project.revealed_at&&!project.allocation"><summary>按每题人数均衡分配</summary>
+       <p>每位评审者收到不同子集。重复题只用于自身一致性检查。回收后按两人共同评过的题计算一致性。</p>
+       <label>全部评审者编号，用逗号分隔<input v-model="names" placeholder="R01, R02, R03"/></label>
+       <div class="manager-actions"><label>每题人数<input type="number" min="1" v-model.number="overlap"/></label><label>每人重复题数<input type="number" min="0" v-model.number="repeat"/></label><label>截止日期<input type="date" v-model="due"/></label></div>
+       <label class="compact-check"><input type="checkbox" v-model="gold"/>将负责人已提交的本地评分冻结为金标准，仅用于质量检查</label>
+       <button class="primary" @click="allocate" :disabled="!names.trim()">下载分配包 ZIP</button>
+      </details>
+      <p v-if="deadline">截止日期 {{deadline}}</p>
+      <p>评审者可在回传前导出进度文件。下方显示最近一次手动回传的进度。</p>
+      <form v-if="!project.revealed_at"  class="manager-actions" @submit.prevent="issue">
        <input v-model="name" placeholder="评审者编号，如 R002" required maxlength="48"/>
        <button class="primary" :disabled="!name.trim()||!tasks.length">生成任务包</button>
-       <label class="file-select"><Upload :size="16"/>合并结果包<input type="file" accept=".brresult" @change="upload($event,true)"/></label>
+       <label class="file-select"><Upload :size="16"/>合并结果或进度<input type="file" accept=".brresult,.brprogress" @change="upload($event,true)"/></label>
       </form>
-      <div v-for="item in team.issued" :key="item.name" class="manager-row"><strong>{{item.name}}</strong><span>{{item.received?'已回收':'待回收'}}</span>
+      <div v-for="item in team.issued" :key="item.name" class="manager-row"><strong>{{item.name}}</strong><progress :value="item.done" :max="item.total"></progress><span>{{item.done}} / {{item.total}} · {{item.received?'已回收':item.time?when(item.time):'待回收'}}</span>
        <template v-if="!item.received"><button class="text-button" @click="name=item.name;issue()">重新下载</button><button class="text-button" @click="withdraw(item.name)">撤回</button></template><CheckCircle2 v-else :size="18"/>
       </div>
+     </section>
+     <section class="form-panel" v-if="team.quality?.length"><h2>质量检查</h2>
+      <p>重复题与金标准按有效指标逐项比较，显示一致项数 / 可比较项数。短时作答仅供复查。</p>
+      <div class="table-scroll"><table><thead><tr><th>评审者</th><th>用时（秒）</th><th>不足 5 秒</th><th>重复题一致</th><th>金标准一致</th></tr></thead><tbody><tr v-for="row in team.quality"><td>{{row.reviewer}}</td><td>{{row.seconds??'—'}}</td><td>{{row.fast??'—'}}</td><td>{{row.repeat}}</td><td>{{row.gold}}</td></tr></tbody></table></div>
      </section>
      <section class="form-panel"><div class="section-heading"><h2>评审一致性</h2>
       <button class="secondary" :disabled="!team.reviewers.length" @click="run(()=>request(base+'/team.xlsx',undefined,'reviewers.xlsx'))">导出多人 Excel</button></div>
@@ -198,17 +256,19 @@ onMounted(()=>run(reload))
        <strong>{{d.sample}} / {{d.response}} · {{d.metric}}</strong>
        <p>{{taskMap.get(d.task)?.question}}</p>
        <details><summary>查看回答和参考证据</summary><p>{{taskMap.get(d.task)?.response}}</p><p v-if="taskMap.get(d.task)?.response_b">B · {{taskMap.get(d.task)?.response_b}}</p><p>{{taskMap.get(d.task)?.evidence}}</p></details>
-       <div v-for="(reviewer,i) in team.reviewers">{{reviewer}} · {{d.values[i]??'未评分'}}　{{d.reasons?.[i]}}</div>
+       <div v-for="(reviewer,i) in d.reviewers">{{reviewer}} · {{d.values[i]??'未评分'}}　{{d.reasons?.[i]}}</div>
        <p v-if="d.decision">已采用 {{d.decision.reviewer}} · {{d.decision.reason}}</p>
        <div v-else-if="team.issued.length===team.reviewers.length" class="manager-actions">
-        <select v-model="drafts[d.key].reviewer" aria-label="采用评分"><option disabled value="">选择评审者</option><option v-for="r in team.reviewers" :value="r">采用 {{r}}</option></select>
+        <select v-model="drafts[d.key].reviewer" aria-label="采用评分"><option disabled value="">选择评审者</option><option v-for="r in d.reviewers" :value="r">采用 {{r}}</option></select>
         <input v-model="drafts[d.key].reason" placeholder="仲裁理由"/><button class="secondary" :disabled="!drafts[d.key].reviewer||!drafts[d.key].reason?.trim()" @click="decide(d)">保存仲裁</button>
        </div>
       </div>
      </section>
     </template>
    </template>
-   <section v-else class="form-panel">
+   <template v-else>
+   <ModelReport v-if="project.revealed_at" :pid="project.id"/>
+   <section class="form-panel">
     <h2>{{project.revealed_at?'揭盲对照':'冻结评价并揭盲'}}</h2>
     <template v-if="!project.revealed_at"><p>完成本地评审或所有分发任务，处理待复核标记与多人分歧后，可查看原始回答编号、回答列和模型字段。揭盲后评分只读。</p>
      <button class="primary" :disabled="!tasks.length" @click="reveal">冻结并揭盲</button></template>
@@ -218,6 +278,7 @@ onMounted(()=>run(reload))
      </tbody></table></div>
     </template>
    </section>
+   </template>
   </fieldset>
  </div>
 </template>

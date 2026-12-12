@@ -13,7 +13,7 @@ from .storage import DATA, conn, dump, now, uid, anonymize_legacy
 
 LIMIT = 256 * 1024 * 1024
 KEY = re.compile('[0-9a-f]{32}')
-FILE = re.compile(r'[0-9a-f]{32}\.(?:pdf|docx|md|raw|meta)')
+FILE = re.compile(r'[0-9a-f]{32}\.(?:pdf|docx|md|jpg|jpeg|webp|png|raw|meta)')
 VERSION = 1
 
 
@@ -70,7 +70,7 @@ def required_files(p):
         paths.update([token+'.raw',token+'.meta'])
     for item in p.get('attachments',[]):
         name = item['file']
-        if not FILE.fullmatch(name) or Path(name).suffix not in ('.pdf','.docx','.md'): raise ValueError()
+        if not FILE.fullmatch(name) or Path(name).suffix not in ('.pdf','.docx','.md','.jpg','.jpeg','.png','.webp'): raise ValueError()
         paths.add(name)
     return paths
 

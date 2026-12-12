@@ -16,3 +16,7 @@ Thumbs.db
 *.bioreview
 *.brtask
 *.brresult
+release/
+build/
+*.brprogress
+*.brupdate

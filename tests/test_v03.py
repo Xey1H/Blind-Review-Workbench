@@ -1,0 +1,146 @@
+import io
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+from unittest.mock import AsyncMock, patch
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+os.environ['BIOREVIEW_DATA']=tempfile.mkdtemp(prefix='bioreview-v03-')
+from backend.main import app
+from backend.storage import DATA
+from backend.releases import check_package,TARGET
+from backend.presets import scheme
+from backend.archives import decode
+
+
+class Study(unittest.TestCase):
+    def setUp(self):
+        self.c=TestClient(app)
+        p=self.c.post('/api/projects',json={'name':'QA'}).json()
+        self.path='/api/projects/'+p['id']
+        self.folder=DATA/p['id']
+        self.metric=p['metrics'][0]
+        self.c.patch(self.path,json={'metrics':[self.metric]}).raise_for_status()
+
+    def preview(self,rows):
+        return self.c.post(self.path+'/preview',files={'file':('qa.json',json.dumps(rows,ensure_ascii=False).encode())}).raise_for_status().json()
+
+    def load(self,v,answers,**options):
+        body=dict(mapping=v['mapping'],answers=answers,token=v['token'],randomize=True,seed='test',**options)
+        self.c.post(self.path+'/import',json=body).raise_for_status()
+        return self.c.get(self.path+'/tasks').json()
+
+    def score(self,t,value,path=None,flag=False):
+        data=dict(ratings={self.metric['id']:dict(value=value,reason='test')},status='completed',seconds=27,
+                  notes='',annotations=[],flag=flag,flag_reason='verify' if flag else '')
+        self.c.put((path or self.path)+'/tasks/'+t['id']+'/review',json=data).raise_for_status()
+
+    def reveal(self):
+        self.c.post(self.path+'/reveal',json={'name':'QA'}).raise_for_status()
+        return self.c.get(self.path+'/comparison').raise_for_status().json()
+
+    def test_preview_consent_and_redaction(self):
+        v=self.preview([dict(sample_id='A',question='姓名：测试，电话13800000000',response='我是ChatGPT')])
+        self.assertEqual(v['privacy']['total'],3)
+        self.assertNotIn(b'13800000000',next(self.folder.glob('*.preview')).read_bytes())
+        dest=self.c.get('/api/settings').json()['base_url']
+        req=dict(index=0,field='question',model='small',token=v['token'],destination=dest)
+        with patch('backend.main.call_model',new=AsyncMock(return_value='hello')) as call:
+            self.assertEqual(self.c.post(self.path+'/generate',json=req).status_code,403)
+            req['consent']=True
+            self.assertEqual(self.c.post(self.path+'/generate',json=req).status_code,422)
+            call.assert_not_called()
+            v=self.c.post(self.path+'/redact',json=req).raise_for_status().json()
+            req['token']=v['token']
+            self.assertEqual(self.c.post(self.path+'/generate',json=req).json()['answer'],'hello')
+            call.assert_awaited_once()
+        self.assertEqual(v['privacy']['total'],0)
+        t=self.load(v,['response'])[0]
+        self.assertNotIn('ChatGPT',t['response'])
+        self.assertNotIn(b'13800000000',next(self.folder.glob('*.raw')).read_bytes())
+        self.score(t,'3',flag=True)
+        row=self.c.get(self.path+'/checklist').json()['rows'][0]
+        self.assertEqual((row['seconds'],row['flag_reason']),(27,'verify'))
+        change=dict(id=self.metric['id'],definition='Updated',reason='typo')
+        self.c.post(self.path+'/wording',json=change).raise_for_status()
+        p=self.c.get(self.path).json()
+        self.assertEqual(p['version'],2)
+        self.assertEqual(p['metrics'][0]['scheme'],self.metric['scheme'])
+        self.assertEqual(self.c.patch(self.path,json={'metrics':[self.metric]}).status_code,409)
+
+    def test_encrypted_restore(self):
+        pw='example-test-passphrase'
+        data=self.c.post(self.path+'/backup',json={'password':pw}).raise_for_status().content
+        self.assertFalse(zipfile.is_zipfile(io.BytesIO(data)))
+        def restore(binary,key):
+            return self.c.post('/api/restore',files={'file':('test.bioreview',binary)},data={'password':key})
+        self.assertEqual(restore(data,'wrong').status_code,422)
+        self.assertEqual(restore(data[:-1]+bytes([data[-1]^1]),pw).status_code,422)
+        self.assertNotIn(restore(data,pw).raise_for_status().json()['id'],self.path)
+
+    def test_packages(self):
+        ts=self.load(self.preview([dict(sample_id=str(i),question='Q',response='A') for i in range(6)]),['response'])
+        self.score(ts[0],'4')
+        plan=dict(names=['R1','R2','R3'],overlap=2,repeat=1,gold=True)
+        z=self.c.post(self.path+'/allocate',json=plan).raise_for_status().content
+        gold_count=0
+        with zipfile.ZipFile(io.BytesIO(z)) as files:
+            for name in files.namelist():
+                packet=files.read(name)
+                self.assertNotIn('gold',decode(packet)[1])
+                restored=self.c.post('/api/restore',files={'file':(name,packet)}).raise_for_status().json()
+                path='/api/projects/'+restored['id']
+                tasks=self.c.get(path+'/tasks').json()
+                self.assertEqual(len(tasks),5)
+                self.score(tasks[0],'4',path)
+                progress=self.c.get(path+'/progress').raise_for_status().content
+                self.assertNotIn('scores',decode(progress)[1])
+                self.c.post(self.path+'/merge',files={'file':('progress.brprogress',progress)}).raise_for_status()
+                self.assertTrue(any(i['done']==1 for i in self.c.get(self.path+'/team').json()['issued']))
+                for t in tasks[1:]:self.score(t,'4',path)
+                result=self.c.get(path+'/return').raise_for_status().content
+                self.c.post(self.path+'/merge',files={'file':('scores.brresult',result)}).raise_for_status()
+        team=self.c.get(self.path+'/team').json()
+        for row in team['quality']:
+            self.assertEqual(row['repeat'],'1 / 1')
+            gold_count+=row['gold']!='—'
+        self.assertEqual(gold_count,2)
+        self.assertEqual([m['n'] for m in team['metrics']],[2,2,2])
+        self.assertEqual(self.reveal()['stats'][0]['n'],6)
+
+    def test_comparisons(self):
+        tasks=self.load(self.preview([dict(sample_id=str(i),question='Q',left='x',right='y') for i in range(8)]),['left','right'])
+        self.assertEqual(self.c.get(self.path+'/comparison').status_code,409)
+        for t in tasks:self.score(t,'5' if t['response']=='x' else '3')
+        out=self.reveal()
+        row=out['pairs'][0]
+        self.assertEqual((row['low'],row['high'],row['n']),(2,2,8))
+        self.assertAlmostEqual(row['adjusted'],2/256)
+        x=self.c.get(self.path+'/comparison?excel=true').raise_for_status()
+        self.assertIn('研究方法',load_workbook(io.BytesIO(x.content)).sheetnames)
+
+    def test_multimodel(self):
+        self.metric.update(scheme=scheme('ab'))
+        self.c.patch(self.path,json={'metrics':[self.metric]}).raise_for_status()
+        v=self.preview([dict(sample_id=str(i),question='Q',one='a',two='b',three='c') for i in range(4)])
+        tasks=self.load(v,['one','two','three'],pairwise=True)
+        self.assertEqual(len(tasks),12)
+        for t in tasks:self.score(t,'A' if t['response']<t['response_b'] else 'B')
+        out=self.reveal()
+        self.assertEqual(len(out['ab']),3)
+        self.assertEqual([r['model'] for r in out['ranking']],['one','two','three'])
+
+    def test_signed_upgrade(self):
+        private=Ed25519PrivateKey.generate()
+        public=private.public_key().public_bytes_raw()
+        payload=json.dumps(dict(version='1.0.0',target=TARGET)).encode()+b'\nprogram'
+        data=private.sign(payload)+payload
+        self.assertEqual(check_package(data,public,'0.3.0'),('1.0.0',b'program'))
+        for altered,version in [(data+b'!','0.3.0'),(data,'1.0.0')]:
+            with self.assertRaises(HTTPException):check_package(altered,public,version)

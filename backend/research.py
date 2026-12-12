@@ -1,11 +1,16 @@
 """Offline project lifecycle, distribution, adjudication and release."""
+import io
+import zipfile
 import json
+from datetime import date
 import random
 import re
 import shutil
 import sqlite3
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, UploadFile, Form
+from .version import REVIEWER
+from .privacy import encrypt, decrypt
 
 from .agreement import summarize
 from .archives import KEY, LIMIT, backup, checkpoint, decode, digest, download, encode, install
@@ -66,6 +71,11 @@ def archive(pid:str):
     return download(backup(pid),f'BioReview-{pid[:8]}.bioreview')
 
 
+@router.post('/projects/{pid}/backup')
+def protected_backup(pid:str,body:dict):
+    return download(encrypt(backup(pid),body.get('password')),f'BioReview-{pid[:8]}.bioreview')
+
+
 @router.get('/projects/{pid}/snapshots')
 def snapshots(pid:str):
     project(pid)
@@ -93,6 +103,7 @@ def restore(data):
     kind, record, files = decode(data)
     try:
         if kind=='backup':
+            require(not REVIEWER or record['project'].get('assignment'),'轻量端只接受评审任务和评审者备份')
             record['project']['name'] += ' · 恢复'
             return install(record,files,'restore_backup')
         require(kind=='assignment','请在原项目的多人评审页合并结果包')
@@ -102,6 +113,7 @@ def restore(data):
                  assignment=dict(code=record['code'],digest=digest(dump(record).encode()),reviewer=reviewer),
                  metrics=record['metrics'],version=record['version'],mode='strict',locked=True,position=0,
                  created_at=now(),attachments=[],bookmarks=default_bookmarks(),bookmarks_version=BOOKMARKS_VERSION)
+        if record.get('error_types'): p['error_types']=record['error_types']
         rows = [{**t,'id':t['code'],'raw':{},'review':{},'revisions':[],'ai_records':[]} for t in record['tasks']]
         return install(dict(project=p,tasks=rows),{},'open_assignment')
     except (TypeError,ValueError,KeyError,AttributeError,sqlite3.IntegrityError) as e:
@@ -109,8 +121,8 @@ def restore(data):
 
 
 @router.post('/restore')
-def upload(file:UploadFile):
-    return restore(file.file.read(LIMIT+2**23))
+def upload(file:UploadFile,password:str=Form('')):
+    return restore(decrypt(file.file.read(LIMIT+2**23),password))
 
 
 @router.post('/projects/{pid}/copy')
@@ -126,6 +138,7 @@ def copy_project(pid:str, body:dict):
     new = {k:p[k] for k in ('name','metrics','reviewer_id','reviewer_key','bookmarks','bookmarks_version')}
     new.update(name=p['name']+(' · 预评审' if mode=='pilot' else ' · 副本'),mode='strict',version=1,
                description='',created_at=now(),position=0,attachments=[],locked=False,pilot=mode=='pilot')
+    if p.get('error_types'): new['error_types']=p['error_types']
     clean = []
     for t in rows:
         material = {k:t[k] for k in (*MATERIAL,'sample_id','response_id','source_answer','source_answer_b','source_id','raw') if k in t}
@@ -155,12 +168,89 @@ def assignment(p, rows, code, reviewer):
     # No source IDs, original column names, reviewer notes or existing scores.
     samples = {}
     output = []
+    plan=p.get('allocation',{}).get(reviewer)
+    if plan:
+        lookup={t.get('code',t['id']):t for t in rows}
+        rows=[dict(lookup[plan['repeat'].get(k,k)],code=k) for k in plan['order']]
     for t in rows:
-        sid = samples.setdefault(t['sample_id'],f'S{len(samples)+1:05}')
+        sid = samples.setdefault(t['code'] if plan and plan['repeat'] else t['sample_id'],f'S{len(samples)+1:05}')
         entry = {k:t[k] for k in MATERIAL if k in t}
         entry.update(code=t.get('code',t['id']),sample_id=sid,response_id=f'R{len(output)+1:04}')
         output.append(entry)
-    return dict(code=code,reviewer=reviewer,metrics=p['metrics'],version=p['version'],tasks=output)
+    return dict(code=code,reviewer=reviewer,metrics=p['metrics'],version=p['version'],tasks=output,**({'error_types':p['error_types']} if p.get('error_types') else {}))
+
+
+@router.post('/projects/{pid}/allocate')
+def allocate(pid:str,body:dict):
+    p=owner(pid)
+    editable(p)
+    rows=tasks(pid)
+    require(rows and not p.get('allocation') and not packages(pid) and not p.get('decisions'),'仅可在首次分发前进行均衡分配')
+    names=body['names']
+    overlap=body.get('overlap',2)
+    repeat=body.get('repeat',0)
+    require(isinstance(names,list) and 2<=len(names)<=40 and len({str(n).casefold() for n in names})==len(names)
+            and all(re.fullmatch(r'[\w-]{1,40}',name) for name in names),'请填写 2–40 个不重复的编号')
+    require(isinstance(overlap,int) and 1<=overlap<=len(names) and len(rows)*overlap>=len(names),'请检查每题人数，不能有空任务包')
+    require(isinstance(repeat,int) and 0<=repeat<=len(rows)*overlap//len(names),'重复题数量超出单人任务数')
+    if body.get('due'):
+        try: date.fromisoformat(body['due'])
+        except ValueError: raise HTTPException(422,'日期格式错误')
+    allocation={name:{'order':[],'repeat':{}} for name in names}
+    rng=random.SystemRandom()
+    rng.shuffle(rows)
+    for i,t in enumerate(rows):
+        for j in range(overlap):
+            allocation[names[(i*overlap+j)%len(names)]]['order'].append(t.get('code',t['id']))
+    p.update(locked=True,allocation=allocation,due=body.get('due'),progress={})
+    if body.get('gold'):
+        require(not any(pending(t) for t in rows),'请先处理待复核标记')
+        p['gold']={t.get('code',t['id']):effective(t)['ratings'] for t in rows if effective(t).get('status')=='completed'}
+        require(p['gold'],'请先在本机提交参考评分')
+        p['reference_only']=True
+    inserts=[]
+    stream=io.BytesIO()
+    with zipfile.ZipFile(stream,'w') as z:
+        for name,plan in allocation.items():
+            plan['repeat']={uid():k for k in rng.sample(plan['order'],repeat)}
+            plan['order'].extend(plan['repeat'])
+            rng.shuffle(plan['order'])
+            code=uid()
+            data=assignment(p,rows,code,name)
+            z.writestr(name+'.brtask',encode('assignment',data))
+            inserts.append((pid,code,name,digest(dump(data).encode())))
+    checkpoint(pid)
+    with conn() as db:
+        db.executemany('INSERT INTO packages VALUES(?,?,?,?,NULL)',inserts)
+        db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
+    audit(pid,'allocate',dict(overlap=overlap,repeat=repeat,names=names))
+    return download(stream.getvalue(),'assignments.zip')
+
+
+@router.get('/projects/{pid}/progress')
+def progress_packet(pid:str):
+    p=project(pid)
+    require(p.get('assignment'),'仅适用于分发包')
+    done=sum(effective(t).get('status')=='completed' for t in tasks(pid))
+    return download(encode('progress',dict(**p['assignment'],done=done)),'progress.brprogress')
+
+
+@router.post('/projects/{pid}/wording')
+def wording(pid:str,body:dict):
+    p=owner(pid)
+    editable(p)
+    require(not packages(pid) and not p.get('allocation'),'任务包已分发，请勿修改评审口径')
+    m=next((m for m in p['metrics'] if m['id']==body.get('id')),None)
+    text=body.get('definition','').strip()
+    require(m and text and len(text)<=4000 and text!=m['definition'] and body.get('reason','').strip(),'请修改指标定义并说明原因')
+    old=m['definition']
+    m['definition']=text
+    p['version']+=1
+    change=dict(at=now(),version=p['version'],before=old,after=text,metric=m['id'],reason=body['reason'])
+    p.setdefault('wording_history',[]).append(change)
+    save_project(p)
+    audit(pid,'wording',change)
+    return change
 
 
 @router.post('/projects/{pid}/assign')
@@ -171,6 +261,7 @@ def distribute(pid:str, body:dict):
     name = str(body.get('reviewer','')).strip()
     require(rows and re.fullmatch(r'[\w.-]{1,48}',name),'请先导入材料，编号限 1–48 个字母、数字、汉字、点、下划线或短横线')
     packs = packages(pid)
+    require(not p.get('allocation') or name in p['allocation'],'均衡分配后请沿用原编号')
     old = next((x for x in packs if x['reviewer']==name),None)
     require(not old or not old['result'],'该编号已回收评分')
     require(not p.get('decisions'),'已开始仲裁，不能继续分发')
@@ -199,6 +290,7 @@ def withdraw(pid:str,body:dict):
         changed = db.execute('DELETE FROM packages WHERE project_id=? AND reviewer=? AND result IS NULL',
                              (pid,name)).rowcount
         require(changed,'仅可撤回尚未合并的任务包')
+    if p.get('progress',{}).pop(name,None): save_project(p)
     audit(pid,'withdraw',name)
     return {'ok':True}
 
@@ -220,12 +312,19 @@ def merge(pid:str,file:UploadFile):
     p = owner(pid)
     editable(p)
     kind, result, files = decode(file.file.read(LIMIT+2**23))
-    require(kind=='result' and not files,'请选择回传的 .brresult 文件')
+    require(kind in ('result','progress') and not files,'请选择回传包或进度文件')
     pack = next((x for x in packages(pid) if x['code']==result.get('code')),None)
     require(pack and all(pack[k]==result.get(k) for k in ('reviewer','digest')),'项目、评审者或量表不匹配')
     require(not pack['result'],'该评审者的结果已经合并')
+    expected=p.get('allocation',{}).get(pack['reviewer'],{}).get('order') or [t.get('code',t['id']) for t in tasks(pid)]
+    if kind=='progress':
+        n=result.get('done')
+        require(isinstance(n,int) and 0<=n<=len(expected),'无效进度')
+        p.setdefault('progress',{})[pack['reviewer']]={'done':n,'time':now()}
+        save_project(p)
+        return {'reviewer':pack['reviewer'],'progress':True}
     scores = result.get('scores')
-    require(isinstance(scores,dict) and set(scores)=={t.get('code',t['id']) for t in tasks(pid)},'任务清单不匹配')
+    require(isinstance(scores,dict) and set(scores)==set(expected),'任务清单不匹配')
     for r in scores.values():
         require(isinstance(r,dict) and isinstance(r.get('ratings'),dict) and r.get('status')=='completed' and r.get('reviewer_key')==pack['code']
                 and r.get('reviewer_id')==pack['reviewer'] and not r.get('flag'),'评分状态或评审者身份异常')
@@ -243,9 +342,43 @@ def report(pid):
     p = owner(pid)
     packs = packages(pid)
     results = [json.loads(r['result']) for r in packs if r['result']]
-    data = summarize(p,tasks(pid),results)
+    rows=tasks(pid)
+    data = summarize(p,rows,results)
+    if p.get('allocation') and len(results)>1:
+        from itertools import combinations
+        data['metrics']=[]
+        for left,right in combinations(results,2):
+            for metric in summarize(p,rows,[left,right])['metrics']:
+                metric['metric']=left['reviewer']+' / '+right['reviewer']+' · '+metric['metric']
+                data['metrics'].append(metric)
     data['reviewers'] = [r['reviewer'] for r in results]
-    data['issued'] = [dict(name=r['reviewer'],received=bool(r['result'])) for r in packs]
+    data['issued']=[]
+    for item in packs:
+        name=item['reviewer']
+        total=len(p.get('allocation',{}).get(name,{}).get('order',rows))
+        progress=p.get('progress',{}).get(name,{})
+        data['issued'].append(dict(name=name,received=bool(item['result']),total=total,
+            done=total if item['result'] else progress.get('done',0),time=progress.get('time')))
+    data['quality']=[]
+    for result in results:
+        name=result['reviewer']
+        ratings=result['scores']
+        pairs=p.get('allocation',{}).get(name,{}).get('repeat',{})
+        seconds=[r['seconds'] for r in ratings.values() if isinstance(r.get('seconds'),int)]
+        def compare(links):
+            matches=[]
+            for key,against in links.items():
+                if key not in ratings: continue
+                for m in p['metrics']:
+                    a=ratings[key]['ratings'].get(m['id'],{}).get('value')
+                    b=against.get(m['id'],{}).get('value')
+                    if a in ('na','unknown','',None,[]) or b in ('na','unknown','',None,[]): continue
+                    norm=lambda v:sorted(map(str,v)) if isinstance(v,list) else str(v)
+                    matches.append(norm(a)==norm(b))
+            return f'{sum(matches)} / {len(matches)}' if matches else '—'
+        repeat=compare({k:ratings[v]['ratings'] for k,v in pairs.items()})
+        data['quality'].append(dict(reviewer=name,repeat=repeat,gold=compare(p.get('gold',{})),
+                                seconds=sum(seconds) if seconds else None,fast=sum(t<5 for t in seconds) if seconds else None))
     return data
 
 
@@ -262,12 +395,12 @@ def decide(pid:str,body:dict):
     p = owner(pid)
     editable(p)
     data = report(pid)
-    require(len(data['reviewers'])==len(data['issued']),'请先回收所有已分发的结果')
+    require(len(data['reviewers'])==len(data['issued']) and (not p.get('allocation') or len(data['issued'])==len(p['allocation'])),'请先回收所有已分发的结果')
     item = next((r for r in data['differences'] if r['key']==body.get('key')),None)
     name = body.get('reviewer')
     reason = str(body.get('reason','')).strip()
-    require(item and name in data['reviewers'] and reason,'请选择采用的评价并填写理由')
-    decision = dict(reviewer=name,value=item['values'][data['reviewers'].index(name)],reason=reason,
+    require(item and name in item['reviewers'] and reason,'请选择采用的评价并填写理由')
+    decision = dict(reviewer=name,value=item['values'][item['reviewers'].index(name)],reason=reason,
                     at=now(),by=p['reviewer_id'])
     p.setdefault('decisions',{})[item['key']]=decision
     save_project(p)
@@ -283,8 +416,10 @@ def reveal(pid:str,body:dict):
     rows = tasks(pid)
     data = report(pid)
     require(rows and len(data['reviewers'])==len(data['issued']),'请先导入数据并回收所有已分发的结果')
-    if not data['issued'] or any(t.get('review') for t in rows):
+    if not data['issued'] or (not p.get('reference_only') and any(t.get('review') for t in rows)):
         require(all(effective(t).get('status')=='completed' and not pending(t) for t in rows),'请完成本地评分并处理待复核标记')
+    if p.get('allocation'):
+        require(all(x['received'] for x in data['issued']) and len(data['issued'])==len(p['allocation']),'分配未完整回收，撤回的编号请重新分发')
     require(all(d.get('decision') for d in data['differences']),'请先完成分歧仲裁')
     checkpoint(pid)
     p.update(revealed_at=now(),locked=True)
@@ -299,7 +434,7 @@ def mapping_rows(pid):
     out = []
     for t in tasks(pid):
         raw = t.get('raw',{})
-        model = next((v for k,v in raw.items() if re.search(r'model|provider|模型|厂商',str(k),re.I)),None)
+        model = next((v for k,v in raw.items() if re.fullmatch(r'model(_name|_id)?|provider|模型(名|名称)?|厂商',str(k),re.I)),None)
         out.append(dict(sample_id=t['sample_id'],response_id=t['response_id'],source_id=t.get('source_id'),
                         A=t.get('source_answer'),B=t.get('source_answer_b'),model=model))
     return out

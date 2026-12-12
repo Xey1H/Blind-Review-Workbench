@@ -30,7 +30,7 @@ def build_checklist(project, tasks, basis='latest', include_drafts=False):
             'id': task['id'], 'sample_id': task['sample_id'], 'response_id': task['response_id'],
             'question': task.get('question', ''), 'reviewer': author(project,review),
             'status': status, 'basis': '复核评价' if revised else '原始评价',
-            'flag': pending(task),
+            'flag': pending(task),'flag_reason':review.get('flag_reason'),'seconds':review.get('seconds'),
             'included': status == 'completed' or (include_drafts and status == 'draft'),
             'notes': review.get('notes', ''),
             'ratings': {m['id']: {'value': review.get('ratings', {}).get(m['id'], {}).get('value'),
@@ -87,6 +87,8 @@ def checklist_sheets(snapshot):
             row[f'{i}. {m["name"]}'] = None if missing(value) else rating['label'] if isinstance(value, list) or value in ('na', 'unknown') else value
             row[f'{i}. {m["name"]} · 理由'] = rating['reason']
         row['备注'] = r['notes']
+        row['用时（秒）'] = r['seconds']
+        row['待复核原因'] = r['flag_reason']
         rows.append(row)
     stat_rows = [{'指标': s['name'], '类型': '数值' if s['numeric'] else '分类', '纳入任务数': s['eligible'],
                   '有效评分数': s['valid'], '数值样本数': s['n'] if s['numeric'] else None,

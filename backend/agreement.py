@@ -52,23 +52,24 @@ def summarize(p, tasks, results):
         matrix = []
         for t in tasks:
             code = t.get('code',t['id'])
-            ratings = [r['scores'][code]['ratings'].get(m['id'],{}) for r in results]
+            assigned = [r for r in results if code in r['scores']]
+            ratings = [r['scores'][code]['ratings'].get(m['id'],{}) for r in assigned]
             raw = [r.get('value') for r in ratings]
-            for r, rating in zip(results,ratings):
+            for r, rating in zip(assigned,ratings):
                 details.append(dict(sample_id=t['sample_id'],response_id=t['response_id'],metric=m['name'],
-                                    reviewer=r['reviewer'],value=rating.get('value'),reason=rating.get('reason','')))
+                                    reviewer=r['reviewer'],seconds=r['scores'][code].get('seconds'),value=rating.get('value'),reason=rating.get('reason','')))
             if not raw: continue
             values = [tuple(sorted(map(str,v))) if isinstance(v,list) else
                       float(v) if m['scheme']['kind']=='numeric' and v not in (None,'','na','unknown') else str(v)
                       for v in raw]
-            if all(v not in (None,'','na','unknown',[]) for v in raw):
+            if len(assigned)==len(results) and all(v not in (None,'','na','unknown',[]) for v in raw):
                 matrix.append(values)
             key = code+':'+m['id']
             decision = p.get('decisions',{}).get(key)
             conflict = len(set(values))>1
             if conflict:
                 differences.append(dict(key=key,task=t['id'],sample=t['sample_id'],response=t['response_id'],
-                                        metric=m['name'],values=raw,reasons=[r.get('reason','') for r in ratings],decision=decision))
+                                        metric=m['name'],reviewers=[r['reviewer'] for r in assigned],values=raw,reasons=[r.get('reason','') for r in ratings],decision=decision))
             adopted.append(dict(sample_id=t['sample_id'],response_id=t['response_id'],metric_id=m['id'],metric=m['name'],
                                 value=decision['value'] if decision else None if conflict else raw[0],
                                 basis='仲裁' if decision else '待仲裁' if conflict else '一致' if len(raw)>1 else '单人'))

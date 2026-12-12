@@ -7,3 +7,5 @@ keyring>=25,<26
 psutil>=6,<8
 ctranslate2>=4.6,<5
 sentencepiece>=0.2,<0.3
+cryptography>=44,<52
+numpy>=1.26,<3

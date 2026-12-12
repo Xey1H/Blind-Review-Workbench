@@ -16,12 +16,29 @@ from typing import Literal
 
 from .storage import (ROOT, DATA, DB, now, uid, dump, conn, audit, project, save_project,
                       tasks, task, save_task, issues, validate_ratings, effective, pending, author, editable, anonymize_legacy)
-from .research import router as research_router, report, mapping_rows
+from .research import router as research_router, report, mapping_rows, packages
+from .comparison import report as compare
 from .archives import download, checkpoint
 from .materials import prepare_import
 
-app=FastAPI(title='BioReview',version='0.2.0')
+from .privacy import scan, stage, staged
+from .version import VERSION, REVIEWER
+from .releases import router as release_router
+
+app=FastAPI(title='BioReview',version=VERSION)
 app.include_router(research_router)
+app.include_router(release_router)
+if REVIEWER:
+    from fastapi.responses import JSONResponse
+
+    @app.middleware("http")
+    async def reviewer_scope(request,call_next):
+        path=request.url.path
+        allowed=re.fullmatch(r'/api/(?:appearance|backgrounds(?:/[^/]+)?|system|health|presets|version|update|trash(?:/\w+)?|restore|projects(?:/\w+(?:/(?:backup|snapshots(?:/\w+)?|progress|return|checklist(?:\.xlsx)?|checks|tasks(?:/\w+/(?:review|revision))?))?)?)',path)
+        if path.startswith('/api/') and (not allowed or path=='/api/projects' and request.method!='GET'):
+            return JSONResponse({'detail':'轻量评审端只支持接收与回传评审任务'},status_code=403)
+        return await call_next(request)
+
 @app.get('/api/appearance')
 def get_appearance():
     with conn() as db: r=db.execute("SELECT body FROM settings WHERE id='appearance'").fetchone()
@@ -91,8 +108,12 @@ def get_project(pid:str): return public_project(project(pid))
 def patch_project(pid:str,body:dict):
     p=project(pid)
     if p.get('revealed_at') and 'mode' in body: raise HTTPException(409,'已揭盲，不能切换评价模式')
-    if p.get('assignment') and set(body)-{'position','bookmarks'}:
+    if p.get('assignment') and set(body)-{'position','bookmarks','glossary'}:
         raise HTTPException(409,'分发任务的评审身份、材料和量表已固定')
+    if 'glossary' in body:
+        glossary=body['glossary']
+        if not isinstance(glossary,dict) or len(glossary)>500 or not all(isinstance(v,str) and 0<len(k)<=100 and 0<len(v)<=200 for k,v in glossary.items()):
+            raise HTTPException(422,'术语表格式无效或超过 500 条')
     if 'reviewer_id' in body:
         if not isinstance(body['reviewer_id'],str) or not body['reviewer_id'].strip(): raise HTTPException(422,'名称不能为空')
         body['reviewer_id']=body['reviewer_id'].strip()
@@ -120,7 +141,12 @@ def patch_project(pid:str,body:dict):
             if s['kind']!='numeric' and (not s['options'] or len({str(o['value']) for o in s['options']})!=len(s['options'])): raise HTTPException(422,'评分选项不能为空且值必须唯一')
         if any(m['scheme']['kind']=='ab' for m in ms) and any(not t.get('response_b') for t in tasks(pid)): raise HTTPException(422,'A/B指标仅适用于双回答任务')
     if body.get('mode','strict') not in ('strict','assisted','independent'): raise HTTPException(422,'辅助模式无效')
-    for k in ('name','description','reviewer_id','metrics','position','mode','bookmarks'): 
+    if 'error_types' in body:
+        if packages(pid) or p.get('allocation'): raise HTTPException(409,'任务已分发，不能修改错误分类')
+        editable(p)
+        if not isinstance(body['error_types'],list) or not 1<=len(body['error_types'])<=80 or not all(isinstance(x,str) and 0<len(x.strip())<=64 for x in body['error_types']):
+            raise HTTPException(422,'请填写 1 到 80 项错误类型')
+    for k in ('name','description','reviewer_id','metrics','position','mode','bookmarks','error_types','glossary'):
         if k in body: p[k]=body[k]
     save_project(p); audit(pid,'project_update',{'fields':list(body)}); return public_project(p)
 @app.delete('/api/projects/{pid}')
@@ -165,11 +191,26 @@ async def preview(pid:str,file:UploadFile=File(...)):
         rows=parse_file(file.filename or '',content)
         if not rows or not all(isinstance(r,dict) for r in rows): raise ValueError('需要非空对象数组或表格')
     except Exception as e: raise HTTPException(422,'文件读取失败：'+str(e))
-    token=uid(); folder=DATA/pid; folder.mkdir(exist_ok=True)
-    (folder/(token+'.raw')).write_bytes(content); (folder/(token+'.json')).write_text(dump(rows),encoding='utf-8')
-    (folder/(token+'.meta')).write_text(dump({'filename':Path(file.filename).name}),encoding='utf-8')
-    fields=list(dict.fromkeys(k for r in rows for k in r)); mapping={k:next((f for f in fields if f.lower() in aliases),'') for k,aliases in ALIASES.items()}
-    return {'token':token,'fields':fields,'mapping':mapping,'rows':rows[:5],'count':len(rows),'identity_fields':[f for f in fields if IDENTITY.search(f)]}
+    return preview_rows(pid,rows,Path(file.filename).name,content)
+
+def preview_rows(pid,rows,filename,content):
+    token=stage(pid,rows,filename,content)
+    fields=list(dict.fromkeys(k for r in rows for k in r if isinstance(k,str)))
+    mapping={k:next((f for f in fields if f.lower() in aliases),'') for k,aliases in ALIASES.items()}
+    return {'token':token,'fields':fields,'mapping':mapping,'rows':rows[:5],'count':len(rows),
+            'identity_fields':[f for f in fields if IDENTITY.search(f)],'privacy':scan(rows)[1]}
+
+@app.post('/api/projects/{pid}/redact')
+def redact(pid:str,body:dict):
+    project(pid)
+    token=body['token']
+    if not re.fullmatch('[a-f0-9]{32}',token): raise HTTPException(422,'无效预览')
+    rows,_,_=staged(pid,token)
+    clean,_=scan(rows,True,body.get('identity',True))
+    result=preview_rows(pid,clean,'redacted.json',dump(clean).encode())
+    (DATA/pid/(token+'.preview')).unlink(missing_ok=True)
+    return result
+
 @app.post('/api/projects/{pid}/import')
 def import_rows(pid:str,body:dict):
     p=project(pid)
@@ -177,15 +218,18 @@ def import_rows(pid:str,body:dict):
     token=body['token']
     if not re.fullmatch('[a-f0-9]{32}',token): raise HTTPException(422,'导入标识无效')
     folder=DATA/pid
-    try: rows=json.loads((folder/(token+'.json')).read_text(encoding='utf-8'))
-    except FileNotFoundError: raise HTTPException(404,'请重新上传材料')
+    if any(b['token']==token for b in p.get('imports',[])): raise HTTPException(409,'该批次已导入')
+    rows,filename,content=staged(pid,token)
     ts, batch=prepare_import(p, tasks(pid), rows, body)
     if body.get('preview_only'): return {'count':len(ts),'examples':[public_task(t) for t in ts[:3]]}
+    (folder/(token+'.raw')).write_bytes(content)
+    (folder/(token+'.meta')).write_text(dump({'filename':filename}),encoding='utf-8')
     p.setdefault('imports',[]).append(batch)
     p['updated_at']=now()
     with conn() as db:
         for t in ts: db.execute('INSERT INTO tasks VALUES(?,?,?)',(t['id'],pid,dump(t)))
         db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
+    (folder/(token+'.preview')).unlink(missing_ok=True)
     audit(pid,'import',{'count':len(ts),'token':token})
     return {'count':len(ts)}
 @app.post('/api/projects/{pid}/attachments')
@@ -193,9 +237,12 @@ async def attachment(pid:str,file:UploadFile=File(...)):
     p=project(pid); editable(p)
     if p.get('assignment'): raise HTTPException(409,'分发任务不允许追加附件')
     ext=Path(file.filename or '').suffix.lower()
-    if ext not in ('.pdf','.docx','.md'): raise HTTPException(422,'仅支持PDF、DOCX和Markdown附件')
+    if ext not in ('.pdf','.docx','.md','.jpg','.jpeg','.png','.webp'): raise HTTPException(422,'不支持此附件格式')
     content=await file.read(20*1024*1024+1)
     if len(content)>20*1024*1024: raise HTTPException(413,'附件过大')
+    if ext in ('.png','.jpg','.jpeg','.webp'):
+        sig={'.png':b'\x89PNG\r\n\x1a\n','.jpg':b'\xff\xd8\xff','.jpeg':b'\xff\xd8\xff','.webp':b'RIFF'}
+        if not content.startswith(sig[ext]) or ext=='.webp' and content[8:12]!=b'WEBP': raise HTTPException(422,'无效图片')
     folder=DATA/pid; folder.mkdir(exist_ok=True); name=uid()+ext; (folder/name).write_bytes(content)
     p['attachments'].append({'name':Path(file.filename).name,'file':name}); save_project(p); return p['attachments']
 @app.get('/api/projects/{pid}/attachments/{name}')
@@ -207,15 +254,24 @@ def public_task(t): return {k:v for k,v in t.items() if k not in ('raw','source_
 @app.get('/api/projects/{pid}/tasks')
 def get_tasks(pid:str):
     p=project(pid)
-    return [{**public_task(t),'frozen':bool(p.get('revealed_at'))} for t in tasks(pid)]
+    return [{**public_task(t),'frozen':bool(p.get('revealed_at') or p.get('reference_only'))} for t in tasks(pid)]
 @app.get('/api/projects/{pid}/checks')
 def checks(pid:str):
-    p=project(pid); return [{'id':t['id'],'sample_id':t['sample_id'],'response_id':t['response_id'],'question':t['question'],'issues':issues(p,t)} for t in tasks(pid)]
+    p=project(pid); return [{'id':t['id'],'sample_id':t['sample_id'],'response_id':t['response_id'],'question':t['question'],'flag_reason':effective(t).get('flag_reason'),'issues':issues(p,t)} for t in tasks(pid)]
+def validate_review_metadata(body):
+    if body.get('seconds') is not None and (type(body['seconds']) is not int or not 0<=body['seconds']<=31536000):
+        raise HTTPException(422,'评审时长无效')
+    if body.get('flag_reason') is not None and (not isinstance(body['flag_reason'],str) or len(body['flag_reason'])>1000):
+        raise HTTPException(422,'复核原因不能超过 1000 字')
+    if not body.get('flag'): body['flag_reason']=''
+
 @app.put('/api/projects/{pid}/tasks/{tid}/review')
 def review(pid:str,tid:str,body:dict):
     p=project(pid); t=task(pid,tid)
     editable(p)
+    validate_review_metadata(body)
     if body.get('status') not in ('draft','completed'): raise HTTPException(422,'评价状态无效')
+    if p.get('reference_only'): raise HTTPException(409,'金标准已随分发冻结')
     if t.get('human_locked') or t.get('revised_review'): raise HTTPException(409,'原始评分已锁定，请使用复核保存')
     validate_ratings(p,body.get('ratings',{}),body.get('status')=='completed')
     if any(m['scheme']['kind']=='ab' for m in p['metrics']) and not t.get('response_b'): raise HTTPException(422,'A/B评分需要双回答任务')
@@ -223,11 +279,11 @@ def review(pid:str,tid:str,body:dict):
         v.get('value') not in (None,'',[]) or v.get('reason') for v in body.get('ratings',{}).values()
     ):
         return public_task(t)
-    if all(t.get('review',{}).get(k)==body.get(k) for k in ('ratings','notes','flag','annotations','status')):
+    if all(t.get('review',{}).get(k)==body.get(k) for k in ('ratings','notes','flag','annotations','status','flag_reason','seconds')):
         return public_task(t)
     new_submission=body['status']=='completed' and t.get('review',{}).get('status')!='completed'
-    if t.get('review',{}).get('status')=='completed' and any(t['review'].get(k)!=body.get(k) for k in ('ratings','notes','flag','annotations','status')): t['revisions'].append({'at':now(),'review':t['review'],'kind':'edit'})
-    t['review']={k:body.get(k) for k in ('ratings','notes','flag','annotations','status')}; t['review']['updated_at']=now(); t['review']['rubric_version']=p['version']
+    if t.get('review',{}).get('status')=='completed' and any(t['review'].get(k)!=body.get(k) for k in ('ratings','notes','flag','annotations','status','flag_reason','seconds')): t['revisions'].append({'at':now(),'review':t['review'],'kind':'edit'})
+    t['review']={k:body.get(k) for k in ('ratings','notes','flag','annotations','status','flag_reason','seconds')}; t['review']['updated_at']=now(); t['review']['rubric_version']=p['version']
     t['review'].update(reviewer_id=p['reviewer_id'],reviewer_key=p['reviewer_key'])
     if body.get('status')=='completed': p['locked']=True
     with conn() as db:
@@ -236,7 +292,7 @@ def review(pid:str,tid:str,body:dict):
         if not current: raise HTTPException(404,'项目不存在')
         latest=json.loads(current[0])
         editable(latest)
-        if latest.get('deleted_at') or latest['metrics']!=p['metrics']: raise HTTPException(409,'项目状态已改变，请重新打开')
+        if latest.get('deleted_at') or latest.get('reference_only') or latest['metrics']!=p['metrics']: raise HTTPException(409,'项目状态已改变，请重新打开')
         latest.update(updated_at=now(),locked=latest['locked'] or p['locked'])
         if not db.execute('UPDATE tasks SET body=? WHERE id=? AND project_id=?',(dump(t),tid,pid)).rowcount:
             raise HTTPException(409,'任务已被移除')
@@ -254,11 +310,13 @@ def review(pid:str,tid:str,body:dict):
     return result
 @app.post('/api/projects/{pid}/tasks/{tid}/revision')
 def revision(pid:str,tid:str,body:dict):
+    validate_review_metadata(body)
     p=project(pid); t=task(pid,tid); validate_ratings(p,body.get('ratings',{}),True)
+    if p.get('reference_only'): raise HTTPException(409,'金标准已随分发冻结')
     if not body.get('opinion','').strip(): raise HTTPException(422,'请填写复核意见')
     editable(p)
     if t.get('review',{}).get('status')!='completed': raise HTTPException(409,'请先完成原始评价')
-    body={k:body.get(k) for k in ('ratings','notes','flag','annotations','opinion')}
+    body={k:body.get(k) for k in ('ratings','notes','flag','annotations','opinion','flag_reason','seconds')}
     body.update(status='completed',reviewer_id=p['reviewer_id'],reviewer_key=p['reviewer_key'],updated_at=now(),rubric_version=p['version'])
     t['revisions'].append({'at':now(),'kind':'recheck','review':body}); t['revised_review']=body; t['disagreement_resolved']=True
     save_task(pid,t); audit(pid,'recheck',{'task':tid}); return public_task(t)
@@ -289,8 +347,9 @@ def validate_api_key(value):
     if not key or any(ord(c)<33 or ord(c)>126 for c in key):
         raise HTTPException(422,'API Key 格式无效：包含中文、全角字符、空格或换行。请重新粘贴服务商控制台生成的完整密钥，不要填写示例文字。')
     return key
-async def call_model(messages):
+async def call_model(messages,model=None):
     s=get_settings()
+    if model: s['model']=model
     try: key=keyring.get_password('BioReview','api') or ''
     except Exception: key=''
     if not key and s['provider']!='Ollama': raise HTTPException(422,'请先配置API密钥')
@@ -298,8 +357,12 @@ async def call_model(messages):
     url=s['base_url'].rstrip('/')+'/chat/completions'
     try:
         async with httpx.AsyncClient(timeout=float(s['timeout']),trust_env=False) as client:
-            r=await client.post(url,headers={'Authorization':'Bearer '+key},json={'model':s['model'],'messages':messages,'temperature':float(s['temperature']),'response_format':{'type':'json_object'}})
-        r.raise_for_status(); text=r.json()['choices'][0]['message']['content']; result=json.loads(re.sub(r'^```(?:json)?\s*|\s*```$','',text.strip()))
+            r=await client.post(url,headers={'Authorization':'Bearer '+key},json={'model':s['model'],'messages':messages,'temperature':float(s['temperature']),**({} if model else {'response_format':{'type':'json_object'}})})
+        r.raise_for_status(); text=r.json()['choices'][0]['message']['content']
+        if model:
+            if not isinstance(text,str) or not text.strip(): raise ValueError()
+            return text
+        result=json.loads(re.sub(r'^```(?:json)?\s*|\s*```$','',text.strip()))
         if not isinstance(result,dict): raise ValueError('Expected JSON object')
         return result
     except httpx.TimeoutException:
@@ -314,6 +377,24 @@ async def call_model(messages):
         raise HTTPException(502,'模型未返回兼容的 JSON 响应。请确认模型支持 Chat Completions 和 JSON 输出。')
     except Exception as e:
         raise HTTPException(502,'API请求失败；人工评分不受影响。错误类型：'+type(e).__name__)
+@app.post('/api/projects/{pid}/generate')
+async def generate(pid:str,body:dict):
+    p=project(pid)
+    if p['locked'] or p.get('assignment') or body.get('consent') is not True:
+        raise HTTPException(403,'请先确认并授权发送问题')
+    rows,_,_=staged(pid,body['token']) if re.fullmatch('[a-f0-9]{32}',body['token']) else ([],None,None)
+    i=body.get('index')
+    if not isinstance(i,int) or not 0<=i<len(rows): raise HTTPException(422,'题号无效')
+    question=str(rows[i].get(body['field']) or '').strip()
+    if not question or not isinstance(body.get('model'),str) or not body['model'].strip(): raise HTTPException(422,'问题或模型为空')
+    if scan([{body['field']:question}],True)[0][0][body['field']]!=question:
+        raise HTTPException(422,'问题中检测到隐私信息，请先脱敏')
+    if body.get('destination')!=get_settings()['base_url']:
+        raise HTTPException(409,'接口地址变化，请重新确认')
+    answer=await call_model([{'role':'user','content':question}],model=body['model'])
+    audit(pid,'generate',{'model':body['model'],'index':i})
+    return {'answer':answer,'question':question}
+
 @app.post('/api/settings/test')
 async def test_api(): return await call_model([{'role':'user','content':'Return JSON: {"connected":true}'}])
 
@@ -401,11 +482,32 @@ def review_checklist_excel(pid:str,basis:Literal['latest','original']='latest',i
     snapshot=review_checklist(pid,basis,include_drafts)
     return Response(xlsx_bytes(checklist_sheets(snapshot)),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="review_checklist.xlsx"','Cache-Control':'no-store'})
 
+@app.get('/api/projects/{pid}/comparison')
+def comparison(pid:str,excel:bool=False):
+    p=project(pid)
+    if not p.get('revealed_at'): raise HTTPException(409,'请先揭盲')
+    team=report(pid)
+    reviews={}
+    for pack in packages(pid):
+        if not pack['result']: continue
+        for k,v in json.loads(pack['result'])['scores'].items():
+            reviews.setdefault(k,[]).append(v)
+    team['reviews']=reviews
+    rows=tasks(pid)
+    wide={r['token'] for r in p.get('imports',[]) if len(r.get('answers',[]))>1}
+    for row in rows: row['multi_answer']=row.get('source_token') in wide
+    result=compare(p,rows,team)
+    if excel:
+        sheets={label:result[k] for k,label in [('stats','模型汇总'),('pairs','配对差异'),('ab','胜率'),('ranking','综合排名'),('errors','错误标注'),('distribution','评分分布')]}
+        sheets['研究方法']=[{'方法草稿':result['methods'],'排除数':result['excluded']}]
+        return download(xlsx_bytes(sheets),'comparison.xlsx')
+    return result
+
 @app.get('/api/projects/{pid}/team.xlsx')
 def team_workbook(pid:str):
     data=report(pid)
     decisions=[{'样本':x['sample'],'回答':x['response'],'指标':x['metric'],**(x['decision'] or {})} for x in data['differences']]
-    sheets={'采用评分':data['adopted'],'独立评分':data['details'],'一致性':data['metrics'],'分歧仲裁':decisions}
+    sheets={'采用评分':data['adopted'],'质量检查':data['quality'],'独立评分':data['details'],'一致性':data['metrics'],'分歧仲裁':decisions}
     if project(pid).get('revealed_at'): sheets['揭盲对照']=mapping_rows(pid)
     return download(xlsx_bytes(sheets),'reviewers.xlsx')
 
@@ -423,7 +525,7 @@ def export(pid:str,fmt:str,include_raw:bool=False,basis:Literal['latest','origin
         def identity(rv,rn):
             return dict(reviewer_id=author(p,rv),reviewer_key=rv.get('reviewer_key',p['reviewer_key']),
                         reviewer_source='recorded' if rv.get('reviewer_id') else 'project_default',
-                        review_round=rn,status=rv.get('status','unreviewed'))
+                        review_round=rn,status=rv.get('status','unreviewed'),seconds=rv.get('seconds'),flag_reason=rv.get('flag_reason'),rubric_version=rv.get('rubric_version',p['version']))
         source=t.get('raw',{}) if revealed else {k:t[k] for k in ('question','response','response_b') if k in t}
         wr={**source,**base,**identity(r,selected),'basis':basis,'notes':r.get('notes'),
             'AI_assisted':any(x.get('operation')!='translation' for x in t['ai_records']),'revised_review':t.get('revised_review')}
@@ -455,7 +557,7 @@ def export(pid:str,fmt:str,include_raw:bool=False,basis:Literal['latest','origin
             z.writestr('completed_review.xlsx',xlsx_bytes(sheets)); z.writestr('raw_ratings.csv',csv_bytes(rows)); z.writestr('review_results.jsonl',jlines); z.writestr('review_config.json',dump(config)); z.writestr('annotations.jsonl','\n'.join(map(dump,annotations))); z.writestr('pending_review.xlsx',xlsx_bytes({'待复核任务':waiting}))
             if airows: z.writestr('ai_assistance.jsonl','\n'.join(map(dump,airows)))
             with conn() as db: logs=[dict(r) for r in db.execute('SELECT * FROM audit WHERE project_id=?',(pid,))]
-            z.writestr('audit_log.json',dump(logs)); z.writestr('review_report.html','<!doctype html><meta charset="UTF-8"><title>BioReview</title><h1>'+html.escape(p['name'])+'</h1><p>评审者：'+html.escape(p['reviewer_id'])+'</p><p>'+html.escape(dump(sheets['完成情况'][0]))+'</p><h2>量表 v'+str(p['version'])+'</h2><ul>'+''.join('<li>'+html.escape(m['name']+'：'+m['definition'])+'</li>' for m in p['metrics'])+'</ul>'); z.writestr('README.md','BioReview 0.2 local export. Missing scores remain empty. Original, revised and AI records are separate. Model identity may be present in raw research exports; keep these away from blinded reviewers.')
+            z.writestr('audit_log.json',dump(logs)); z.writestr('review_report.html','<!doctype html><meta charset="UTF-8"><title>BioReview</title><h1>'+html.escape(p['name'])+'</h1><p>评审者：'+html.escape(p['reviewer_id'])+'</p><p>'+html.escape(dump(sheets['完成情况'][0]))+'</p><h2>量表 v'+str(p['version'])+'</h2><ul>'+''.join('<li>'+html.escape(m['name']+'：'+m['definition'])+'</li>' for m in p['metrics'])+'</ul>'); z.writestr('README.md','BioReview 0.3 local export. Missing scores remain empty. Original, revised and AI records are separate. Model identity may be present in raw research exports; keep these away from blinded reviewers.')
             if include_raw:
                 for imp in p.get('imports',[]):
                     meta=json.loads((DATA/pid/(imp['token']+'.meta')).read_text(encoding='utf-8')); z.write(DATA/pid/(imp['token']+'.raw'),'originals/'+imp['token']+'/'+meta['filename'])

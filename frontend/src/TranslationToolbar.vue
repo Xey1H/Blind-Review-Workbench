@@ -2,12 +2,13 @@
 import {ref,computed,watch,onBeforeUnmount} from 'vue'
 import {Languages,LoaderCircle,RefreshCw} from 'lucide-vue-next'
 type Obj=Record<string,any>
-const props=defineProps<{projectId:string,taskId:string,scope:'source'|'answer',text:string,record?:Obj,mode:string}>()
+const props=defineProps<{projectId:string,taskId:string,scope:'source'|'answer',text:string,glossary?:Record<string,string>,record?:Obj,mode:string}>()
 const emit=defineEmits(['mode','translated'])
 const loading=ref(false),error=ref('')
 let controller:AbortController|undefined
 const hasEnglish=computed(()=>{const words=props.text.match(/[a-z]{2,}/gi)||[];const chinese=(props.text.match(/[\u4e00-\u9fff]/g)||[]).length;return /[a-z]{2,}[ ,]+[a-z]{2,}[ ,]+[a-z]{2,}/i.test(props.text)||(words.length>=3&&words.join('').length>chinese)})
 function setMode(mode:string){localStorage.setItem('bioreview-translation-'+props.scope,mode);emit('mode',mode)}
+const terms=computed(()=>Object.entries(props.glossary||{}).filter(([k])=>props.text.toLowerCase().includes(k.toLowerCase())))
 const visible=computed(()=>hasEnglish.value||!!props.record)
 const record=computed(()=>props.record?.engine==='local'?props.record:undefined)
 async function translate(){
@@ -23,6 +24,8 @@ onBeforeUnmount(()=>controller?.abort())
 <template>
  <div v-if="visible" class="translation-toolbar" :aria-busy="loading">
   <div class="translation-actions"><template v-if="record"><div class="translation-view-tabs" :aria-label="scope==='source'?'材料译读模式':'回答译读模式'"><button v-for="v in [{id:'original',label:'原文'},{id:'bilingual',label:'对照'},{id:'chinese',label:'中文'}]" :key="v.id" :aria-pressed="mode===v.id" @click="setMode(v.id)">{{v.label}}</button></div><span class="translation-machine-label" :title="record.model+' · '+record.at">离线译文</span><button class="translation-refresh" :disabled="loading" aria-label="重新翻译当前栏" @click="translate"><LoaderCircle v-if="loading" class="spin" :size="13"/><RefreshCw v-else :size="13"/></button></template><button v-else class="translation-trigger" :disabled="loading" @click="translate"><LoaderCircle v-if="loading" class="spin" :size="14"/><Languages v-else :size="15"/>{{loading?'正在本地翻译…':'译为中文'}}</button><span v-if="loading" class="translation-machine-label" role="status">{{record?'正在本地重新翻译…':'首次加载模型可能稍慢'}}</span></div>
+  <p v-if="mode!=='original'" style="font-size:13px;font-weight:600;margin:6px 0">通用机器翻译可能误译术语、剂量或否定词，请核对原文。</p>
+  <details style="font-size:14px;max-height:120px;overflow:auto" v-if="terms.length"><summary>术语对照 · {{terms.length}}</summary><div v-for="[name,meaning] in terms">{{name}}　{{meaning}}</div></details>
   <p v-if="error" class="translation-error" role="alert">{{error}}<button @click="translate">重试</button></p>
  </div>
 </template>

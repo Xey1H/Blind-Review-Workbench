@@ -1,6 +1,6 @@
 # BioReview 使用指南
 
-[快速开始](../README_CN.md) · [练习和版本说明](V03_CN.md) · [离线多人评审](RESEARCH_CN.md)
+[快速开始](../README.md#快速开始) · [练习和版本说明](V03_CN.md) · [离线多人评审](RESEARCH_CN.md)
 
 ## 项目管理与协作
 

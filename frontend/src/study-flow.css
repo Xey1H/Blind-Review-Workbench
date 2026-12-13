@@ -121,3 +121,9 @@
  .hp-dashboard .hp-function-header .hp-function-breadcrumb{display:none}
  .scale-item>summary{column-gap:10px}
 }
+
+.hp-practice{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 18px;border-radius:8px;background:rgba(15,23,42,.83);border:1px solid #ffffff25;color:#f1f5f9;font-size:15px}
+.hp-practice>svg{color:#5eead4}
+.hp-practice span{flex:1 1 220px;line-height:1.65}
+.hp-practice button{display:inline-flex;align-items:center;gap:8px;color:#082f31;background:#99f6e4;border:0;border-radius:6px;font-weight:700;padding:10px 15px}
+.hp-practice button:hover{background:#ccfbf1}

@@ -183,4 +183,6 @@ def report(p,tasks,team):
     if names: methods+=' 一致性方法为'+'、'.join(names)+'。'
     ranking=rankings(ab)
     if ranking: methods+=' 排序使用 Bradley–Terry 模型，仅纳入有胜负且比较图连通的结果，采用 L2 惩罚（系数 1），报告相对对数强度。'
+    if p.get('demo')=='starter':
+        methods='本练习使用虚构材料和预填示范评分，仅展示分析流程。'+methods
     return dict(stats=stats,pairs=pairs,ab=ab,ranking=ranking,errors=annotations,distribution=distribution,methods=methods,excluded=excluded)

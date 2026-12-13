@@ -247,7 +247,7 @@ async function submit(){
 async function createProject(){await action(async()=>{const p=await api('/projects',{method:'POST',body:JSON.stringify(newForm.value)});modal.value=false;await refreshProjects();await openProject(p.id);newForm.value={name:'',description:'',reviewer_id:'R001',template:'clinical'}})}
 async function deleteProject(p:Obj){const confirmed=await ask({title:'移入回收站',message:'项目和评审记录可从首页的「导入与回收站」恢复。请核对并输入项目名。',inputLabel:'项目名称',expected:p.name,confirmLabel:'移入回收站'});if(confirmed===null)return;await action(async()=>{await api('/projects/'+p.id,{method:'DELETE'});if(selectedId.value===p.id){selectedId.value='';current.value=null;taskList.value=[];localStorage.removeItem('bioreview-project')}await refreshProjects()})}
 const generating=ref(false)
-async function startDemo(kind='clinical'){
+async function startDemo(kind='starter'){
  await action(async()=>{
   const project=await api('/demo/'+kind,{method:'POST'});modal.value=false
   await refreshProjects()
@@ -644,11 +644,11 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',shortcuts);window.remo
   <Transition name="toast"><div v-if="toast" class="toast-message" role="status"><CheckCircle2 :size="17"/>{{toast}}</div></Transition>
   <div v-if="modal" class="modal-backdrop" @click.self="modal=false"><form class="modal" role="dialog" aria-modal="true" :aria-label="t('newProject')" @submit.prevent="createProject"><div class="section-heading"><h2>{{t('newProject')}}</h2><button type="button" class="icon-button" :aria-label="t('cancel')" @click="modal=false"><X :size="20"/></button></div><label>{{t('name')}} *<input v-model="newForm.name" required maxlength="200" autofocus placeholder="例如：临床问答质量评价"/></label><label>{{t('description')}}<textarea v-model="newForm.description" rows="3" placeholder="记录研究目的与评审说明…"/></label><label>{{t('reviewer')}}<input v-model="newForm.reviewer_id" maxlength="80" required/></label><label>{{t('template')}}<select v-model="newForm.template"><option value="clinical">临床医学问答</option><option value="evidence">医学文献与证据评价</option><option value="advice">临床诊疗建议</option></select></label><div class="modal-footer"><button class="secondary" type="button" @click="modal=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!newForm.name.trim()||!newForm.reviewer_id.trim()">{{t('create')}}<ArrowRight :size="16"/></button></div>
     <div class="demo-choices"><span>加载虚构示例</span>
-     <button type="button" v-for="[kind,label] in [['clinical','临床问答'],['evidence','文献证据'],['pairwise','A/B 对比']]" class="text-button" :disabled="busy" @click="startDemo(kind)">{{label}}</button>
+     <button type="button" v-for="[kind,label] in [['starter','完整盲评练习'],['clinical','临床问答'],['evidence','文献证据'],['pairwise','A/B 对比']]" class="text-button" :disabled="busy" @click="startDemo(kind)">{{label}}</button>
     </div></form></div>
   <aside v-if="completionOpen" class="notice completion-summary" aria-label="完成摘要">
    <CheckCircle2 :size="24"/><div><div role="status"><h2>全部任务已完成</h2><p>{{doneCount}} / {{taskList.length}} 条评价已保存。</p></div>
-   <div class="completion-actions"><button class="primary" @click="completionOpen=false;go(current?.assignment?'research':'export')">{{current?.assignment?'回传评分':'报告与成果导出'}}</button><button class="secondary" @click="completionOpen=false">继续查看评价</button></div></div>
+   <div class="completion-actions"><button class="primary" @click="completionOpen=false;go(current?.assignment?'research':reviewerOnly?'checklist':'export')">{{current?.assignment?'回传评分':reviewerOnly?'查看清单':'报告与成果导出'}}</button><button class="secondary" @click="completionOpen=false">继续查看评价</button></div></div>
    <button class="icon-button completion-close" aria-label="关闭完成摘要" @click="completionOpen=false"><X :size="19"/></button>
   </aside>
   <div v-if="dialog" class="modal-backdrop" @click.self="closeDialog()">

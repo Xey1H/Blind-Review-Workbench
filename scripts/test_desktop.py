@@ -38,7 +38,9 @@ def launch(binary):
 
 with launch(binary) as (c,version):
     print(version)
-    assert c.get('/api/projects').json()==[]
+    starter,=c.get('/api/projects').json()
+    assert (starter['demo'],starter['total'],starter['completed'])==('starter',6,4)
+    assert c.get('/backgrounds/moonlit-rooftop.jpg').headers['content-type']=='image/jpeg'
     assert c.get('/api/import-template/xlsx').content[:2]==b'PK'
     assert c.post('/api/demo/evidence').is_success
     p=c.post('/api/projects',json={'name':'test'}).json()
@@ -57,6 +59,9 @@ with launch(binary) as (c,version):
     slim=binary.with_name('BioReview-Reviewer'+binary.suffix)
     with launch(slim) as (reviewer,info):
         assert info['reviewer'] and not version['reviewer']
+        practice,=reviewer.get('/api/projects').json()
+        assert practice['demo']=='starter' and practice['completed']==4
+        assert reviewer.get('/api/projects/'+practice['id']+'/comparison').status_code==403
         assert reviewer.get('/api/settings').status_code==403
         assert reviewer.post('/api/projects',json={'name':'no'}).status_code==403
         assert not reviewer.post('/api/restore',data=dict(password=password),files={'file':('test.bioreview',encrypted)}).is_success

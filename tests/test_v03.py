@@ -45,6 +45,47 @@ class Study(unittest.TestCase):
         self.c.post(self.path+'/reveal',json={'name':'QA'}).raise_for_status()
         return self.c.get(self.path+'/comparison').raise_for_status().json()
 
+    def test_starter_once_and_full_workflow(self):
+        from backend.starter import create_starter
+        from backend.storage import conn
+        with patch('backend.storage.DB',DATA/(self.folder.name+'.sqlite3')):
+            # Use the actual schema in a separate, empty database.
+            import sqlite3
+            with sqlite3.connect(DATA/'bioreview.sqlite3') as original, conn() as empty:
+                for (sql,) in original.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
+                    empty.execute(sql)
+            empty.close()
+            original.close()
+            with TestClient(app) as client:
+                project,=client.get('/api/projects').json()
+                self.assertEqual((project['demo'],project['total'],project['completed']),('starter',6,4))
+                base='/api/projects/'+project['id']
+                rows=client.get(base+'/tasks').json()
+                self.assertNotIn('示例模型',json.dumps(rows,ensure_ascii=False))
+                self.assertFalse(rows[project['position']]['review'])
+                self.assertTrue(any(t['review'].get('annotations') for t in rows))
+                self.assertEqual(client.get(base+'/comparison').status_code,409)
+                self.assertIn(client.post(base+'/reveal',json={'name':project['name']}).status_code,(409,422))
+                ratings={m['id']:{'value':'no' if m['id']=='hallucination' else '4','reason':'test'} for m in project['metrics']}
+                for row in rows:
+                    if not row['review']:
+                        client.put(base+'/tasks/'+row['id']+'/review',json=dict(status='completed',ratings=ratings,
+                                   annotations=[],flag=False,seconds=25)).raise_for_status()
+            with TestClient(app) as client:
+                saved,=client.get('/api/projects').json()
+                self.assertEqual((saved['id'],saved['completed']),(project['id'],6))
+                client.post(base+'/reveal',json={'name':project['name']}).raise_for_status()
+                report=client.get(base+'/comparison').raise_for_status().json()
+                self.assertEqual({s['model'] for s in report['stats']},{'示例模型甲','示例模型乙'})
+                self.assertEqual(len(report['pairs']),3)
+                self.assertTrue(report['errors'])
+                self.assertIn('虚构',report['methods'])
+                self.assertTrue(client.get(base+'/comparison?excel=true').raise_for_status().content.startswith(b'PK'))
+                client.delete(base).raise_for_status()
+            self.assertIsNone(create_starter(automatic=True))
+            self.assertEqual(self.c.get('/api/projects').json(),[])
+            self.assertNotEqual(self.c.post('/api/demo/starter').raise_for_status().json()['id'],project['id'])
+
     def test_project_profile_and_workflow_flags(self):
         for invalid in ({'name':'  '},{'name':'x'*201},{'description':42},{'reviewer_id':' '}):
             self.assertEqual(self.c.patch(self.path,json=invalid).status_code,422)

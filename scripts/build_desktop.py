@@ -42,7 +42,7 @@ else:
 for name,dest in [(pub,'.'),('frontend/dist','frontend/dist'),('LICENSE','.'),('THIRD_PARTY_NOTICES.md','.'),
                   ('licenses','licenses')]:
     args+=['--add-data',f'{root/name}{os.pathsep}{dest}']
-for name in () if reviewer else ('clinical.json','pairwise.json','evidence.json','import_template.csv','import_template.xlsx'):
+for name in ('starter.json',) if reviewer else ('starter.json','clinical.json','pairwise.json','evidence.json','import_template.csv','import_template.xlsx'):
     args+=['--add-data',f'{root/"examples"/name}{os.pathsep}examples']
 for name in () if reviewer else ('metadata.json','README.md','sentencepiece.model','model/config.json','model/model.bin','model/shared_vocabulary.json'):
     path=Path('data/models/en-zh')/name

@@ -1,4 +1,5 @@
 import csv, html, io, json, re, zipfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 import httpx
 import keyring
@@ -25,7 +26,16 @@ from .privacy import scan, stage, staged
 from .version import VERSION, REVIEWER
 from .releases import router as release_router
 
-app=FastAPI(title='BioReview',version=VERSION)
+from .starter import create_starter
+
+
+@asynccontextmanager
+async def lifespan(app):
+    create_starter(automatic=True)
+    yield
+
+
+app=FastAPI(title='BioReview',version=VERSION,lifespan=lifespan)
 app.include_router(research_router)
 app.include_router(release_router)
 if REVIEWER:
@@ -583,6 +593,7 @@ def export(pid:str,fmt:str,include_raw:bool=False,basis:Literal['latest','origin
 
 @app.post('/api/demo/{kind}')
 def demo(kind:str):
+    if kind=='starter': return create_starter()
     if kind not in ('clinical','evidence','pairwise'): raise HTTPException(404)
     p=create_project(ProjectIn(name={'clinical':'临床医学问答 · 多维评价','evidence':'医学文献 · 证据一致性','pairwise':'匿名回答 · A/B 偏好'}[kind],description='虚构演示材料，仅用于软件体验，不用于临床决策。',template='evidence' if kind=='evidence' else 'clinical'))
     p['demo']=kind

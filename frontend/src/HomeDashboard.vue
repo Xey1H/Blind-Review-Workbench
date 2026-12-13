@@ -6,7 +6,8 @@ import {Pencil,Users,ChartColumn,Activity,BookOpen,Upload,SlidersHorizontal,Clip
 type Obj=Record<string,any>
 const props=defineProps<{reviewerOnly:boolean,projects:Obj[],current:Obj|null,busy:boolean,language:string,view:string,functionLabel:string,saveState?:string,resumeSample?:string}>()
 const emit=defineEmits(['open','demo','new','navigate','back','home','delete','refresh','language','error','bookmarks-change'])
-const defaults=()=>({title:'BioReview',theme:'dark',workspaceTheme:'dark',workspaceThemeVersion:2,palette:'slate',timezone:'Asia/Shanghai',background:'/backgrounds/moonlit-rooftop.jpg',blur:0,brightness:100,saturation:100,overlay:15,cardOpacity:62,cardBlur:10,width:1400,columns:3,showStats:true,showHeaders:true,compact:false,widgets:{resources:false,datetime:true,greeting:false,workspace:true,results:true},order:['workspace','results'],collapsed:[] as string[]})
+const defaultBackground='/backgrounds/moonlit-rooftop.jpg'
+const defaults=()=>({title:'BioReview',theme:'dark',workspaceTheme:'dark',workspaceThemeVersion:2,palette:'slate',timezone:'Asia/Shanghai',background:defaultBackground,blur:0,brightness:100,saturation:100,overlay:15,cardOpacity:62,cardBlur:10,width:1400,columns:3,showStats:true,showHeaders:true,compact:false,widgets:{resources:false,datetime:true,greeting:false,workspace:true,results:true},order:['workspace','results'],collapsed:[] as string[]})
 const ui=ref<Obj>(defaults()),ready=ref(false),editor=ref(false),editorTab=ref('background'),now=ref(new Date()),resource=ref<Obj>({}),saved=ref(''),backgroundUrl=ref(''),localBusy=ref(false),dragged=ref(''),configInput=ref<HTMLInputElement|null>(null)
 const projectBookmarks=ref<Bookmark[]>([]),bookmarkStatus=ref('')
 
@@ -22,21 +23,24 @@ async function finishEditor(){await flushBookmarks();await save();editor.value=f
 const groups:Obj={projects:{name:'评审项目',en:'Projects',description:'项目卡片、进度和继续评审'},workspace:{name:'评审工作空间',en:'Review workspace',description:'导入、量表与盲评工作台'},results:{name:'评审工具',en:'Results & tools',description:'清单、复核、协作与备份'}}
 const infoWidgets=[{id:'resources',name:'系统资源',description:'CPU、内存、磁盘 · 每 5 秒更新',icon:Cpu},{id:'datetime',name:'日期与时间',description:'本地日期、时间与星期',icon:Clock},{id:'greeting',name:'问候语',description:'按时间显示简洁问候',icon:Sun}]
 const palettes:Obj={slate:'#64748b',gray:'#6b7280',zinc:'#71717a',neutral:'#737373',stone:'#78716c',amber:'#d97706',yellow:'#ca8a04',lime:'#65a30d',green:'#16a34a',emerald:'#059669',teal:'#0d9488',cyan:'#0891b2',sky:'#0284c7',blue:'#2563eb',indigo:'#4f46e5',violet:'#7c3aed',purple:'#9333ea',fuchsia:'#c026d3',pink:'#db2777',rose:'#e11d48',red:'#dc2626'}
-const backgrounds=[{name:'月夜天台',url:'/backgrounds/moonlit-rooftop.jpg'},{name:'远山',url:'/backgrounds/ridge.svg'},{name:'沙丘',url:'/backgrounds/dunes.svg'},{name:'森林',url:'/backgrounds/forest.svg'},{name:'纯色',url:''}]
+const backgrounds=[{name:'月夜天台（默认）',url:defaultBackground},{name:'远山',url:'/backgrounds/ridge.svg'},{name:'沙丘',url:'/backgrounds/dunes.svg'},{name:'森林',url:'/backgrounds/forest.svg'},{name:'纯色',url:''}]
 const isDashboard=computed(()=>props.view==='projects'||props.view==='project')
-const visibleGroups=computed(()=>props.view==='projects'?['projects']:ui.value.order.filter((g:string)=>['workspace','results'].includes(g)&&ui.value.widgets[g]))
+const practiceOnly=computed(()=>props.reviewerOnly&&props.current?.demo==='starter')
+const visibleGroups=computed(()=>props.view==='projects'?['projects']:practiceOnly.value?['workspace']:ui.value.order.filter((g:string)=>['workspace','results'].includes(g)&&ui.value.widgets[g]))
 const projectGroups=computed(()=>Object.fromEntries(Object.entries(groups).filter(([id])=>id!=='projects')))
 const showBookmarkRail=computed(()=>props.view==='workbench'&&!!props.current&&projectBookmarks.value.length>0)
 const editorTabs=computed(()=>props.view==='workbench'?{bookmarks:'书签'}:{background:'背景与主题',widgets:'组件',layout:'布局'})
 watch(()=>props.view,()=>{editor.value=false})
 const isDark=computed(()=>ui.value.theme==='dark')
 const style=computed(()=>{const hex=palettes[ui.value.palette]||palettes.slate;const rgb=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16));const mix=(base:number[],amount:number)=>rgb.map((v,i)=>Math.round(v*amount+base[i]*(1-amount))).join(',');return {'--hp-palette':hex,'--hp-card-rgb':mix(isDark.value?[15,23,35]:[248,250,252],isDark.value?.22:.06),'--hp-cell-rgb':mix(isDark.value?[5,12,25]:[218,226,237],.15),'--hp-accent':isDark.value?`rgb(${mix([255,255,255],.45)})`:hex,'--hp-width':ui.value.width+'px','--hp-columns':ui.value.columns,'--hp-card-alpha':ui.value.cardOpacity/100,'--hp-card-blur':ui.value.cardBlur+'px','--hp-overlay':ui.value.overlay/100,'--hp-bg-filter':`blur(${ui.value.blur}px) brightness(${ui.value.brightness}%) saturate(${ui.value.saturation}%)`}})
-const totals=computed(()=>{if(props.view==='projects')return activeProjects.value.reduce((s,p)=>({total:s.total+p.total,completed:s.completed+p.completed,flagged:s.flagged+p.flagged}),{total:0,completed:0,flagged:0});const p=props.projects.find(p=>p.id===props.current?.id);return {total:p?.total||0,completed:p?.completed||0,flagged:p?.flagged||0}})
+const totals=computed(()=>{if(props.view==='projects')return workload.value.reduce((s,p)=>({total:s.total+p.total,completed:s.completed+p.completed,flagged:s.flagged+p.flagged}),{total:0,completed:0,flagged:0});const p=props.projects.find(p=>p.id===props.current?.id);return {total:p?.total||0,completed:p?.completed||0,flagged:p?.flagged||0}})
 const clock=computed(()=>now.value.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:ui.value.timezone}))
 const day=computed(()=>now.value.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long',timeZone:ui.value.timezone}))
 const greeting=computed(()=>{const hour=Number(clock.value.split(':')[0]);return hour<12?'早上好':hour<18?'下午好':'晚上好'})
 const archive=ref(false)
 const activeProjects=computed(()=>props.projects.filter(p=>!p.revealed_at))
+const studyProjects=computed(()=>activeProjects.value.filter(p=>p.demo!=='starter'))
+const workload=computed(()=>studyProjects.value.length?studyProjects.value:activeProjects.value)
 const shownProjects=computed(()=>props.projects.filter(p=>!!p.revealed_at===archive.value))
 watch(()=>props.view,view=>{
  if(view==='projects'&&props.current)archive.value=!!props.current.revealed_at||!activeProjects.value.length
@@ -64,7 +68,7 @@ const nextStep=computed(()=>{
  if(p.revealed_at)return ''
  if(!p.total)return 'import'
  if(p.issued)return p.received===p.issued?'export':'research'
- if(p.completed===p.total)return p.flagged?'checks':p.assignment?'research':'export'
+ if(p.completed===p.total)return p.flagged?'checks':practiceOnly.value?'checklist':p.assignment?'research':'export'
  if(!p.assignment&&!p.locked&&!p.config_confirmed&&!p.completed&&!p.started&&!p.demo)return 'config'
  return 'workbench'
 })
@@ -75,7 +79,11 @@ const cards=computed<Record<string,Array<{id:string,name:string,icon:any,color:s
  const en=props.language==='en'
  const step=(id:string,name:string,english:string,icon:any,color:string,hint:string)=>({id,name:en?english:name,icon,color,hint})
  return {
-  workspace:assigned?[
+  workspace:practiceOnly.value?[
+    step('workbench','盲评工作台','Blind review',BookOpen,'#34d399',completed+' / '+total+' 条已完成'),
+    step('checks','结果复核','Result checks',ClipboardCheck,'#fbbf24',flagged+' 条待复核'),
+    step('checklist','评审清单','Review checklist',FileText,'#60a5fa',completed+' 条已提交')
+  ]:assigned?[
     step('workbench','盲评工作台','Blind review',BookOpen,'#34d399',completed+' / '+total+' 条已完成'),
     step('checks','结果复核','Result checks',ClipboardCheck,'#fbbf24',flagged+' 条待复核'),
     step('research','回传评分','Return reviews',Users,'#60a5fa','评审者 '+p.reviewer_id)
@@ -132,7 +140,8 @@ onBeforeUnmount(()=>{void flushBookmarks();window.removeEventListener('keydown',
      <div class="hp-resource"><HardDrive :size="21"/><div><div><span>{{resource.disk_free?(resource.disk_free/1024**4).toFixed(2)+' TiB':'—'}}</span><span>{{language==='en'?'Free':'可用'}}</span></div><div><span>{{resource.disk_total?(resource.disk_total/1024**4).toFixed(2)+' TiB':'—'}}</span><span>{{language==='en'?'Total':'总量'}}</span></div><i><b :style="{width:(resource.disk_percent||0)+'%'}"></b></i></div></div>
      </template>
      <div v-else style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:14px">
-      <strong v-if="view==='projects'">{{activeProjects.filter(p=>p.total>p.completed).length}} 个项目待继续</strong>
+      <strong v-if="view==='projects' && activeProjects.length && !studyProjects.length">示例练习</strong>
+      <strong v-else-if="view==='projects'">{{workload.filter(p=>p.total>p.completed).length}} 个项目待继续</strong>
       <span>剩余 {{totals.total-totals.completed}} 条</span><span>待复核 {{totals.flagged}} 条</span>
      </div>
      <a class="hp-github-link" href="https://github.com/Xey1H/Blind-Review-Workbench" target="_blank" rel="noopener noreferrer" aria-label="打开 GitHub 仓库（新标签页）" title="GitHub · Xey1H/Blind-Review-Workbench"><Github :size="22" aria-hidden="true"/></a>
@@ -140,11 +149,18 @@ onBeforeUnmount(()=>{void flushBookmarks();window.removeEventListener('keydown',
     <div v-if="ui.widgets.datetime" class="hp-clock"><Clock :size="24"/><div><strong>{{clock}}</strong><span>{{day}}</span></div></div>
     <button class="hp-header-settings" aria-label="自定义首页" title="自定义首页" @click="showEditor()"><Settings :size="20"/></button>
    </header>
-   <div v-if="isDashboard" class="hp-titlebar"><div><Activity :size="25"/><template v-if="view==='project'"><h1><button class="hp-edit-title" title="编辑项目资料" @click="emit('navigate','project-settings')">{{current?.name}} <Pencil :size="15"/></button></h1><button class="hp-edit-id" title="打开项目设置" @click="emit('navigate','project-settings')">{{current?.reviewer_id}}</button></template><h1 v-else>{{reviewerOnly?'BioReview · 评审端':ui.title}}</h1></div><div class="hp-title-actions"><button v-if="view==='project'" class="hp-back-projects" @click="emit('home')"><ChevronLeft :size="15"/>全部项目</button><button @click="emit('language')">{{language==='en'?'中文':'EN · Beta'}}</button><button aria-label="切换明暗主题" :title="isDark?'切换浅色':'切换深色'" @click="ui.theme=isDark?'light':'dark'"><Sun v-if="isDark" :size="17"/><Moon v-else :size="17"/></button><button aria-label="选择组件" @click="showEditor('widgets')"><LayoutGrid :size="15"/><span>{{language==='en'?'Widgets':'选择组件'}}</span></button><button v-if="view==='projects'" @click="emit('navigate','settings')"><Settings :size="16"/>{{reviewerOnly?'软件更新':'API 与软件设置'}}</button><button v-if="view==='projects'" @click="emit('navigate','library')"><FolderOpen :size="16"/>导入与回收站</button><button v-if="view==='projects'&&!reviewerOnly" class="hp-create" @click="emit('new')"><Plus :size="15"/>{{language==='en'?'New project':'新建项目'}}</button></div></div>
+   <div v-if="isDashboard" class="hp-titlebar"><div><Activity :size="25"/><h1 v-if="view==='project'&&practiceOnly">{{current?.name}}</h1><template v-else-if="view==='project'"><h1><button class="hp-edit-title"  title="编辑项目资料" @click="emit('navigate','project-settings')">{{current?.name}} <Pencil :size="15"/></button></h1><button class="hp-edit-id" title="打开项目设置" @click="emit('navigate','project-settings')">{{current?.reviewer_id}}</button></template><h1 v-else>{{reviewerOnly?'BioReview · 评审端':ui.title}}</h1></div><div class="hp-title-actions"><button v-if="view==='project'" class="hp-back-projects" @click="emit('home')"><ChevronLeft :size="15"/>全部项目</button><button @click="emit('language')">{{language==='en'?'中文':'EN · Beta'}}</button><button aria-label="切换明暗主题" :title="isDark?'切换浅色':'切换深色'" @click="ui.theme=isDark?'light':'dark'"><Sun v-if="isDark" :size="17"/><Moon v-else :size="17"/></button><button aria-label="选择组件" @click="showEditor('widgets')"><LayoutGrid :size="15"/><span>{{language==='en'?'Widgets':'选择组件'}}</span></button><button v-if="view==='projects'" @click="emit('navigate','settings')"><Settings :size="16"/>{{reviewerOnly?'软件更新':'API 与软件设置'}}</button><button v-if="view==='projects'" @click="emit('navigate','library')"><FolderOpen :size="16"/>导入与回收站</button><button v-if="view==='projects'&&!reviewerOnly" class="hp-create" @click="emit('new')"><Plus :size="15"/>{{language==='en'?'New project':'新建项目'}}</button></div></div>
    <div v-if="isDashboard&&ui.widgets.greeting" class="hp-greeting"><h2>{{greeting}}，{{current?.reviewer_id||'研究者'}}。</h2></div>
    <header v-if="!isDashboard" class="hp-function-header"><button class="hp-return-project" @click="emit('back')"><ChevronLeft :size="18"/>{{['settings','library'].includes(view)?'全部项目':'返回项目'}}</button><div class="hp-function-breadcrumb"><span>{{['settings','library'].includes(view)?ui.title:current?.name||ui.title}}</span><ChevronRight :size="14"/><strong>{{view==='research'&& current?.assignment?'回传评分':functionLabel}}</strong></div><template v-if="['workbench','checklist','checks'].includes(view)"><button v-for="item in [['workbench','工作台'],['checklist','清单'],['checks','复核']].filter(item=>item[0]!==view)" class="hp-return-project" :disabled="busy" @click="emit('navigate',item[0])">{{item[1]}}</button></template><button v-if="view==='workbench'" class="hp-manage-bookmarks" aria-label="管理书签" @click="showEditor('bookmarks')"><BookOpen :size="15"/><span>管理书签</span></button><div class="hp-workspace-theme" role="group" :aria-label="language==='en'?'Workspace appearance':'工作区明暗模式'"><span>{{language==='en'?'Workspace':'工作区'}}</span><button type="button" :aria-pressed="ui.workspaceTheme!=='dark'" :aria-label="language==='en'?'Light workspace':'明亮工作区'" @click="setWorkspaceTheme('light')"><Sun :size="15"/>{{language==='en'?'Light':'明'}}</button><button type="button" :aria-pressed="ui.workspaceTheme==='dark'" :aria-label="language==='en'?'Dark workspace':'暗色工作区'" @click="setWorkspaceTheme('dark')"><Moon :size="15"/>{{language==='en'?'Dark':'暗'}}</button></div><span class="hp-function-local"><ShieldCheck :size="14"/><span role="status">{{saveState||'本地自动保存'}}</span></span></header>
    <slot v-if="!isDashboard" :workspace-dark="ui.workspaceTheme==='dark'" :set-theme="setWorkspaceTheme" :manage-bookmarks="()=>showEditor('bookmarks')"/>
    <div v-if="isDashboard" class="hp-groups">
+    <div v-if="view==='project' && current?.demo==='starter' && !current.revealed_at && !info.issued" class="hp-practice">
+     <BookOpen :size="20"/>
+     <span v-if="info.completed<info.total">前 4 条附示范评分。打开工作台，试评剩余 {{info.total-info.completed}} 条回答。</span>
+     <span v-else-if="info.flagged">还有 {{info.flagged}} 条标记，请先复核。</span>
+     <span v-else>{{practiceOnly?'练习完成，可在清单中查看评分和指标统计。':'练习完成，可揭盲查看两个虚构模型的得分和错误分布。'}}</span>
+     <button @click="emit('navigate',info.completed<info.total?'workbench':info.flagged?'checks':practiceOnly?'checklist':'export')">{{info.completed<info.total?'继续练习':info.flagged?'结果复核':practiceOnly?'查看清单':'查看报告'}} <ArrowRight :size="15"/></button>
+    </div>
     <section v-for="g in visibleGroups" :key="g" :class="['hp-group','hp-group-'+g,{'hp-dragging':dragged===g}]" @dragover.prevent @drop.prevent="dropGroup(g)">
      <div v-if="ui.showHeaders" class="hp-group-heading"><button class="hp-group-toggle" @click="toggleGroup(g)"><h2>{{title(g)}}</h2><ChevronDown v-if="!ui.collapsed.includes(g)" :size="14"/><ChevronUp v-else :size="14"/></button><span v-if="g==='projects'">{{shownProjects.length}} 个项目</span><button class="hp-group-handle" draggable="true" aria-label="拖动分组排序" title="拖动调整分组顺序" @dragstart="dragged=g" @dragend="dragged=''"><GripVertical :size="15"/></button></div>
      <div v-if="g==='projects'&&projects.length" class="hp-filter" role="group" aria-label="项目阶段">
@@ -154,12 +170,12 @@ onBeforeUnmount(()=>{void flushBookmarks();window.removeEventListener('keydown',
      <div v-show="!ui.collapsed.includes(g)||!ui.showHeaders">
       <div v-if="g==='projects'" class="hp-service-grid hp-project-grid">
        <div v-if="projects.length&&!shownProjects.length" class="hp-card hp-empty-project">{{archive?'暂无已揭盲项目':'暂无进行中的项目'}}</div>
-       <button v-if="reviewerOnly&&!projects.length" class="hp-card hp-empty-project" @click="emit('navigate','library')"><FolderOpen :size="25"/><div><strong>打开评审任务包</strong><p>导入 .brtask → 评分 → 回传结果</p></div></button>
+       <button v-if="reviewerOnly&&!archive&&!projects.some(p=>p.assignment)" class="hp-card hp-empty-project" @click="emit('navigate','library')"><FolderOpen :size="25"/><div><strong>打开评审任务包</strong><p>导入 .brtask → 评分 → 回传结果</p></div></button>
        <article v-for="p in shownProjects"  :key="p.id" class="hp-card hp-project-card"><button class="hp-service-main" @click="emit('open',p.id)"><span class="hp-service-icon" :style="{color:'#5eead4'}"><BookOpen :size="30"/></span><div><h3 :title="p.name">{{p.name}}</h3><p :title="projectSummary(p)">{{projectSummary(p)}}</p></div><span :class="['hp-status',{'hp-status-complete':p.total&&p.completed===p.total}]">{{projectLabel(p)}}</span></button><div v-if="ui.showStats" class="hp-card-stats"><div><span>{{p.total}}</span><small>任务总数</small></div><div><span>{{p.completed}}</span><small>已完成</small></div><div><span>{{p.flagged}}</span><small>待复核</small></div></div><div class="hp-project-progress"><i><b :style="{width:progress(p)+'%'}"></b></i><span>{{progress(p)}}%</span><button aria-label="删除项目" title="删除项目" @click="emit('delete',p)"><Trash2 :size="12"/></button></div></article>
        <button v-if="!projects.length&&!reviewerOnly" :disabled="busy" class="hp-card hp-empty-project" @click="emit('demo')"><BookOpen :size="25"/><div><strong>用示例数据走一遍</strong><p>阅读虚构材料 → 逐项评分 → 查看清单</p></div><ArrowRight :size="18"/></button>
        <button v-if="!projects.length&&!reviewerOnly" class="hp-card hp-empty-project" @click="emit('new')"><Plus :size="25"/><div><strong>创建第一个评审项目</strong><p>从导入材料开始你的独立盲评</p></div><ArrowRight :size="18"/></button>
       </div>
-      <div v-else class="hp-service-grid hp-flow-grid" :class="{'hp-assigned':current?.assignment}">
+      <div v-else class="hp-service-grid hp-flow-grid" :class="{'hp-assigned':current?.assignment||practiceOnly}">
        <article v-for="(item,i) in cards[g]" :key="item.id" class="hp-card hp-flow-card" :class="{'hp-next':nextStep===item.id}">
         <button class="hp-service-main" :aria-current="nextStep===item.id?'step':undefined" @click="emit('navigate',item.id)">
          <span class="hp-service-icon" :style="{color:item.color}"><component :is="item.icon" :size="25"/></span>

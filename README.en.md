@@ -1,12 +1,66 @@
 # BioReview
 
-[简体中文](README.md) · **English** · [User guide (Chinese)](docs/USER_GUIDE_CN.md) · [Report an issue](https://github.com/Xey1H/Blind-Review-Workbench/issues)
+[简体中文](README.md) · **English** · [Quick start](#quick-start) · [AI-assisted review](#ai-assisted-review) · [User guide (Chinese)](docs/USER_GUIDE_CN.md) · [Report an issue](https://github.com/Xey1H/Blind-Review-Workbench/issues)
 
 BioReview lets researchers score medical AI answers without seeing which model wrote them. Read the evidence alongside each answer, highlight unsupported claims, and compare models after unblinding. **Human review runs locally and needs no API key.**
+
+A study lead can put several models’ answers to the same questions in one spreadsheet and assign anonymous tasks. Reviewers score each response in their browser, mark the exact passage behind a concern and flag it for a second look. Once the reviews come back, the lead can inspect disagreements and record which score to use and why.
+
+If your protocol allows AI assistance, you can ask a model to check claims against the supplied evidence. To compare human and AI judgments independently, submit your own scores first and then ask a model to apply the same rubric.
 
 ![A reviewer highlights an invented survey result and records the reason for the score alongside the original abstract.](docs/screenshots/review.png)
 
 In this example, median waiting time fell from 32 to 21 minutes. The answer gets the 11-minute difference right, then claims that 90% of patients were satisfied. The abstract says the clinic never conducted a survey. The reviewer highlights the claim, flags it as a hallucination and explains why.
+
+## Choose a review design
+
+| Research question | What to do | What you get |
+| --- | --- | --- |
+| Which model stays closest to the evidence? | Score one answer at a time against a common rubric. | Score distributions, model means and paired differences on shared questions |
+| Which answer do reviewers prefer? | Compare A and B with balanced positions. Reviewers can also choose a tie or reject both. | Wins, losses, ties, both rejected and the win rate among decisive comparisons |
+| Where do models make mistakes? | Highlight a passage and record the error type and severity. Each study can define its own categories. | Error counts by model and annotations linked to the original wording |
+| Do reviewers apply the rubric consistently? | Assign overlapping tasks to several reviewers and inspect disagreements. | Individual scores, applicable agreement coefficients and adjudication notes |
+
+**Estimate the workload.** With 100 questions and five models, scoring each answer separately gives 500 tasks. Comparing every pair gives ten comparisons per question, or 1,000 tasks. Before distributing them, create a small pilot under **项目设置与备份** to test the rubric and estimate review time.
+
+## AI-assisted review
+
+New studies default to **strict blind review**. The workbench makes no model calls in this mode. Choose **AI-assisted review** for help while scoring, or **independent human and AI review** to compare judgments after the human reviewer submits a score.
+
+### Four ways to use the assistant
+
+The waiting-time example illustrates the four actions in the rating panel.
+
+| Action | When to use it | Example |
+| --- | --- | --- |
+| Check claims against supplied evidence | A number or citation seems questionable. | The 11-minute reduction checks out. Is there survey evidence for the 90% satisfaction claim? |
+| Explain medical text | You need to interpret a term or study outcome. | What does median waiting time measure? How does it differ from patient satisfaction? |
+| Edit the reviewer’s rationale | You have a score and rough notes. | Turn “difference correct, no survey” into a draft explanation for the reviewer to check. |
+| Suggest rubric criteria | A recurring issue comes up during a pilot. | Propose a criterion for claims about outcomes the study never measured. |
+
+The evidence check uses the material supplied with the task. It does not search PubMed or open bookmarks. Reviewers decide whether to adopt suggested criteria and submit their own scores.
+
+### When the reviewer and the model disagree
+
+Both may flag a hallucination yet disagree on how closely the answer follows the evidence. These screenshots use **simulated model responses**. The left panel identifies the missing evidence. The right panel shows a human score of 1 and an AI score of 2 for evidence consistency. BioReview flags the task for a second look in **结果复核**.
+
+| Assisted review · Evidence and limitations | Independent review · Scores and disagreements |
+| --- | --- |
+| ![The assistant notes that the clinic collected no satisfaction survey data.](docs/screenshots/ai-assistance.png) | ![The comparison highlights a one-point difference in evidence consistency.](docs/screenshots/ai-comparison.png) |
+
+In **人机独立评价**, submit your score first. Return to that task and click **运行并锁定原始医生评分**. **This locks the original human score before sending the request.** The score can remain locked if the request fails. Retry the request or use **建立复核评价** to save a separate revision.
+
+<details>
+<summary>Connect a model, check a claim and find the results</summary>
+
+1. Under **API 与软件设置**, enter the service URL, model name and any required key. Choose a model that supports Chat Completions and JSON output. You can also connect a local Ollama server. The connection test sends only a fixed test message.
+2. In the project, open **评审配置 → 评价模式** and select **AI 辅助评审**. Scroll down the rating panel in the workbench and choose **基于提供证据核查**.
+3. Check that your protocol permits sharing the material, authorize the request and click **运行**. The model receives the question, context, anonymous answer or pair, evidence, reference answer, instructions and rubric. Editing a rationale also sends the reasons you entered.
+4. The result appears below the Run button. Reopen the task and expand **独立保存的 AI 记录** to see past results. To export them, download the full Excel workbook under **报告与成果导出 → 原始记录** and open the **AI辅助记录** sheet. The human checklist excludes AI scores.
+
+Try the [six fictional test cases](examples/api_test_review_set.csv) with the [API walkthrough (Chinese)](docs/API_TEST_GUIDE_CN.md).
+
+</details>
 
 ## Quick start
 
@@ -89,17 +143,34 @@ For multiple answers to the same question, use one column per model. The headers
 
 In the preview, select the question column and both answer columns. Check the evidence mapping under optional fields. Confirm your rubric before the first submission or task assignment locks the scoring structure.
 
-If you only have questions, configure a model service under **API 与软件设置** and choose **只有题库 · 生成回答** during import. BioReview sends one request per question to each selected model. Providers may charge for these requests.
+If you only have questions, configure a model service under **API 与软件设置** and choose **只有题库 · 生成回答** during import. BioReview sends only the question column, without case context or reference answers, and collects the responses in a table for preview. Each selected model receives one request per question. Providers may charge for these requests.
 
-For a team study, distribute `.brtask` files through **多人协作** (Collaboration). Reviewers work independently and return `.brresult` files. The study lead merges the results and resolves disagreements. See [offline review and adjudication (Chinese)](docs/RESEARCH_CN.md).
+## Rubrics and team review
+
+**Scoring and reading.** Start with a template or choose from 15 built-in criteria and define your own scoring options. For example, rate evidence consistency on a five-point scale and record hallucination as yes or no. You can require reasons for low scores and allow “not applicable” or “cannot judge”. Offline English-to-Chinese translation displays the translation alongside the original without a model API.
+
+**Assignment and return.** Under **多人协作**, enter reviewer IDs and the number of reviewers per task. BioReview balances assignments. Each reviewer receives a separate `.brtask` file, can send a `.brprogress` snapshot and returns a `.brresult` file on completion. Progress reflects the last file the lead imported. Devices do not sync automatically.
+
+**Quality checks.** Include repeat tasks to check whether a reviewer makes the same judgment twice, or compare ratings with reference scores frozen by the lead. To resolve a disagreement, select a submitted score and record the reason. Original ratings and agreement statistics remain intact. See [offline review and adjudication (Chinese)](docs/RESEARCH_CN.md).
 
 ## Read the report
 
-Download local scores and summary statistics under **过程清单**. Choose **原始记录** for detailed Excel, CSV or JSONL files. **多人一致性** includes returned scores and adjudication decisions.
+Open **报告与成果导出** and choose the file that fits your analysis.
 
-The model report offers Excel downloads and SVG charts. Paired comparisons use questions both models answered. Check the direction of each metric. Evidence consistency is a mean score, while hallucination is the proportion marked “yes”, where lower is better. The three fictional questions illustrate the analysis and cannot establish how real models perform.
+| What you need | Where to find it |
+| --- | --- |
+| Missing scores, means and sample variances for local reviews | **过程清单** · Excel checklist |
+| Reasons, revisions and error annotations | **原始记录** · Full workbook or JSONL, plus long-format CSV for statistical analysis |
+| Individual ratings and adjudication decisions | **多人一致性** · Excel workbook |
+| Model comparisons and a draft methods section | **揭盲与模型对比** · Excel report, SVG charts and methods text |
 
-**Data privacy.** The local database is unencrypted. Remove identifying details and check answers for model names before import. Optional AI features send selected content to the model service you configure.
+Paired comparisons use questions both models answered. Check the direction of each metric. Evidence consistency is a mean score, while hallucination is the proportion marked “yes”, where lower is better. The three fictional questions illustrate the analysis and cannot establish how real models perform.
+
+## Data and privacy
+
+The import preview scans locally for potential personal identifiers and model names. After redaction, check the text and attachments manually. Before generating answers or using AI review, verify the service address and your study’s data-sharing permissions.
+
+The local database and automatic snapshots are unencrypted. To move a study, export an encrypted `.bioreview` backup from **项目设置与备份** and restore it under **导入与回收站** on the new device. The research ZIP is for analysis and cannot restore a project.
 
 [Backups and statistics (Chinese)](docs/V03_CN.md) · [API guide (Chinese)](docs/API_TEST_GUIDE_CN.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 

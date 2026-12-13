@@ -99,17 +99,6 @@
 }
 
 /* Shared feature surfaces and controls. */
-.hp-feature-mode.workspace-dark .feature-content {
-  --ws-bg: #141e28;
-  --ws-panel: #192531;
-  --ws-raised: #21323f;
-  --ws-input: #101a23;
-  --ws-text: #e6edf3;
-  --ws-muted: #b3c2cd;
-  --ws-border: #344957;
-}
-.hp-feature-mode.workspace-dark .feature-content :is(input:not([type=checkbox]), select, textarea) { border-color: #607a87; }
-.hp-feature-mode.workspace-dark .feature-content .score-options button:not(.picked) { border-color: #6b8590; }
 .hp-feature-mode:not(.workspace-dark) .feature-content :is(.muted, .material-block h3, .pane-header>span:first-child, .pane-footer, .workbench-bottom, .font-tools button, .metric-definition, .metric-step-title small, .metric-wizard-progress, .metric-stage-label:not(.active), .special-options button, .metric-next-preview, .metric-enter-hint, .translation-machine-label, .translation-caption, .translation-refresh, .wizard-notes) { color: #52685c; }
 .hp-feature-mode:not(.workspace-dark) .feature-content .score-options button:not(.picked) { color: #49643e; border-color: #829987; }
 .hp-feature-mode:not(.workspace-dark) .feature-content .special-options button.picked { color: #17695e; font-weight: 700; }
@@ -156,7 +145,6 @@
 .hp-feature-mode .pane-header>span:first-child { font-size: 14px; }
 .hp-feature-mode .pane-header .muted { font-size: 11px; }
 .hp-feature-mode .pane-scroll { scrollbar-gutter: stable; }
-.hp-feature-mode.workspace-dark .source-pane { background: #17232d; }
 .workbench-content .source-pane .markdown { font-size: 16px; line-height: 1.85; }
 .workbench-content .source-pane .question-text { font-size: 18px; line-height: 1.8; }
 .workbench-content .source-pane .material-block h3 { font-size: 12px; margin-bottom: 12px; }

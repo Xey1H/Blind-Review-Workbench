@@ -495,8 +495,8 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',shortcuts);window.remo
      <template v-if="page==='import'&&!current.assignment">
       <div v-if="importedCount&&!current.locked" class="notice import-success" role="status">
        <CheckCircle2 :size="18"/>已导入 {{importedCount}} 条任务
-       <button class="primary" @click="go('config')">下一步 · 确认评审量表</button>
-       <button class="secondary" @click="go('workbench')">直接开始盲评</button>
+       <button class="primary" :disabled="busy" @click="go('config')">下一步 · 确认评审量表</button>
+       <button class="secondary" :disabled="busy" @click="go('workbench')">直接开始盲评</button>
       </div>
       <template v-if="!current.locked">
        <div class="import-actions">
@@ -607,7 +607,7 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',shortcuts);window.remo
          </div>
          <div v-if="review.annotations.length" id="annotation-list" class="annotations">
           <h3>错误标注 · {{review.annotations.length}}</h3>
-          <div v-for="(a,i) in review.annotations" :id="'annotation-'+a.id" :key="a.id" class="annotation-item" :class="{'annotation-active':activeAnnotationId===a.id}">
+          <div v-for="(a,i) in review.annotations" :id="'annotation-'+a.id" :key="a.id" class="annotation-item" :class="{'annotation-active':activeAnnotationId===a.id,severe:a.severity==='严重'}">
            <span v-if="task.response_b" class="badge">回答 {{a.answer||'A'}}</span><span class="badge">{{a.type}} · {{a.severity}}</span>
            <blockquote>{{a.text}}</blockquote><p>{{a.reason}}</p><small>{{a.evidence}}</small>
            <button v-if="canEditReview" class="text-button danger-text" :disabled="busy" @click="review.annotations.splice(i,1)">移除</button>

@@ -1,177 +1,53 @@
 # BioReview
 
-本地运行的医学 AI 回答人工盲评工作台。
+English · [简体中文](README_CN.md) · [Quick start](#quick-start)
 
-把问题、模型回答和参考证据导入项目后，评审者可以逐项评分、记录理由并标注错误，再导出结果做统计分析。人工评审无需 API；项目数据保存在本机 SQLite。支持单人评审和通过文件分发、回收的离线多人评审。
+BioReview lets researchers score medical AI answers without seeing which model wrote them. Read the evidence alongside each answer, highlight unsupported claims, and compare models after unblinding. **Human review runs locally and needs no API key.**
 
-![BioReview 三栏评审工作台](docs/workbench-dark.png)
+![The reviewer flags a claim about a patient survey that the study never conducted. The evidence, answer and rating appear side by side.](docs/screenshots/review.png)
 
-[快速启动](#快速启动) · [评审流程](#评审流程) · [API 操作指南](docs/API_TEST_GUIDE_CN.md) · [详细中文说明](README_CN.md)
+## Quick start
 
-[v0.3 操作指南](docs/V03_CN.md) 包含免安装版、脱敏与批量生成、多人分配、复核计时和揭盲报告。
+Install [Python 3.11](https://www.python.org/downloads/) and [Node.js 22 or 24](https://nodejs.org/en/download) with npm. [Download the source ZIP](https://github.com/Xey1H/Blind-Review-Workbench/archive/refs/heads/main.zip), extract it, and open the folder containing this README. The first setup needs an internet connection.
 
-## 项目管理与协作
+### Windows
 
-在「项目设置与备份」中可以下载备份、恢复快照或复制项目。在「多人协作」中可以分发任务、合并评分并仲裁分歧。完整步骤见 [离线协作与恢复指南](docs/RESEARCH_CN.md)。
+Double-click `首次安装.bat` once. When setup finishes, double-click `启动 BioReview.bat` to open [BioReview on port 8000](http://127.0.0.1:8000). Use only the second file on subsequent runs.
 
-| 文件 | 用途 | 打开位置 |
-| --- | --- | --- |
-| .bioreview | 项目备份，含原始材料和评审记录 | 首页 → 导入与回收站 |
-| .brtask | 每人一份的匿名任务包 | 评审者首页 → 导入与回收站 |
-| .brprogress | 完成数量，不含评分 | 负责人原项目 → 多人协作 → 合并结果或进度 |
-| .brresult | 已提交的最新人工评价 | 负责人原项目 → 多人协作 |
-| .zip | 科研分析结果 | 用压缩软件解压查看 |
+### macOS
 
-请只向评审者发送任务包。正文、量表和参考资料仍需人工检查。手动备份默认使用口令加密。本机数据库、自动快照、任务包、进度、回传包和分析文件仍是明文，请使用受控设备与传输方式。
+Run this command in Terminal. The script installs dependencies on the first run and opens [BioReview on port 8765](http://127.0.0.1:8765).
 
-## 可以用来做什么
-
-- 评审医学问答、文献解读或证据一致性，按研究需要选择内置指标或自定义量表。
-- 将宽表中的多列回答拆成独立任务，或选择 2–8 列生成两两 A/B 比较任务。
-- 记录每项评分与理由，在回答原文上标注错误类型、严重程度和证据。
-- 在评审清单中检查完成情况，查看指标统计，下载 Excel。
-- 按需接入模型做辅助分析，或在人类提交独立评价后进行人机对照。
-
-## 快速启动
-
-### Windows 免安装版
-
-拿到构建文件后，双击 `BioReview.exe`，保持程序窗口打开。空首页可点「用示例数据走一遍」。已有项目时，从「新建项目」选择临床问答、文献证据或 A/B 对比示例。只接收任务的评审者可以选用 `BioReview-Reviewer.exe`。两个程序与源码版的数据目录彼此独立，迁移已有项目请先导出并恢复 .bioreview 备份。源码压缩包不包含这两个程序。
-
-### 从源码启动
-
-Windows 需要 Python 3.11 和 Node.js 22 或 24。macOS 可在安装上述依赖后尝试 `bash scripts/start_macos.command`，尚未在 Mac 上验证。
-
-Windows 也可双击根目录的“首次安装.bat”，安装后双击“启动 BioReview.bat”。脚本优先查找 Python 3.11，找不到时检查当前 `python` 或 Python 3.12。启动时等待服务就绪再打开浏览器；8000 端口被占用时会提示关闭原有服务。
-
-```powershell
-git clone https://github.com/Xey1H/Blind-Review-Workbench.git
-Set-Location -LiteralPath .\Blind-Review-Workbench
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
-powershell -ExecutionPolicy Bypass -File scripts/start.ps1
+```bash
+bash scripts/start_macos.command
 ```
 
-首次初始化会安装依赖、构建前端，并下载约 71 MB 的离线英译中模型，需要联网。后续启动只需在项目目录运行：
+### Linux
 
-离线模型下载失败不会中断核心应用安装；可稍后运行 `.\.venv\Scripts\python.exe scripts/install_translation.py` 补装翻译模型。
+Run these commands in the project folder, then open [BioReview on port 8000](http://127.0.0.1:8000). For later runs, repeat only the last line.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/start.ps1
-```
-
-启动脚本会打开浏览器，也可手动访问 [http://127.0.0.1:8000](http://127.0.0.1:8000)。运行服务的终端需要保持打开；关闭终端会停止服务，重新启动后已保存的项目和评分仍会保留。
-
-拉取代码更新后，重新运行初始化脚本再启动，以更新依赖和前端构建。
-
-## 评审流程
-
-1. **新建项目。** 填写项目名和评审者名称。点击项目页标题或评审者编号，可修改项目名称、说明和评审者编号。
-2. **导入材料。** 上传文件，检查预览并确认问题、回答和证据的字段映射。
-3. **配置量表。** 选择内置模板或自定义指标。首次提交或分发后材料与量表锁定；需要更换标准时另建项目。
-4. **进入盲评工作台。** 左栏阅读材料，中栏阅读匿名回答，右栏逐项评分和填写理由。草稿自动保存，正式完成后点击“提交并下一条”。
-5. **检查结果。** 从工作台直接打开评审清单，手动刷新后查看评分与统计；需要处理疑难任务时进入结果复核。
-6. **导出。** 进入「报告与成果导出」。只看评分表和统计选「过程清单」，需要完整记录选「原始记录」，回收的评分选「多人一致性」。确认冻结评价后，在「揭盲与模型对比」查看模型报告。已揭盲项目可在首页「已归档」找到。
-
-第一次使用可导入 [六条虚构测试材料](examples/api_test_review_set.csv)。材料包含证据不足、夸大结论、虚构引用等测试情形，附有[操作指南与观察点](docs/API_TEST_GUIDE_CN.md)。这些材料用于软件测试，不构成研究结果或医疗建议。
-
-### 工作台操作
-
-评价面板一次显示一个指标。数字键选择选项，`Enter` 进入理由，填写后再按 `Enter` 检查并进入下一项；`Shift + Enter` 换行。`N` 和 `U` 分别选择不适用、无法判断，以量表配置为准。必填项未完成时不会推进。
-
-指标进度按钮可直接跳转。等级含义和必填理由随选择显示，提交前会定位首个缺漏指标。任务筛选同时控制按钮、快捷键和提交后的跳转；最后一条未完成任务使用“提交并完成”。评分标准问号中可查看快捷键说明。
-
-`Ctrl + Enter` 提交并进入下一条，`Alt + ←/→` 切换任务。保存草稿不等于提交。选中回答原文可添加错误标注；A/B 回答在中栏分节展示。
-
-工作台可铺满浏览器内容区，按 `Esc` 退出。工作区默认暗色，可单独切换明暗。英文材料和回答支持本地英译中，并可切换原文、对照或中文；译文独立缓存，原文和评分不被改写。通用翻译模型的医学术语仍需结合原文核对。
-
-### 书签与首页
-
-首页可切换进行中与已归档项目。进入项目后，上方四步流程标出下一步，下方提供评审工具和折叠的书签编辑区。工作台左侧显示书签栏，悬停或键盘聚焦时向右展开名称和网址。
-
-新项目预置默沙东中文专业版、PubMed、中华医学期刊网、Medscape、国家药监局药物临床试验登记平台和 NEJM。书签修改按项目保存。首页支持更换壁纸、调整配色与组件布局；各功能页沿用同一背景。
-
-## 导入格式
-
-| 格式 | 用法 |
-| --- | --- |
-| XLSX、UTF-8 CSV | 长表每行一个回答；宽表可映射多列回答 |
-| JSON | 对象数组 |
-| JSONL | 每行一个对象 |
-| Markdown | 基础导入为单条回答，问题默认取文件名 |
-| PDF、DOCX | 保存为原始附件；PDF 可预览，Word 下载后本地打开 |
-
-问答表只需 `question` 和 `response` 两列。未提供 `sample_id` 时自动生成稳定编号。可选字段包括 `response_id`、`context`、`reference_answer`、`evidence`、`references`、`specialty`、`instructions`、`rubric`、`conversation` 和 `metadata`。参考答案和证据不强制要求。
-
-默认保持导入顺序，勾选随机化后才改变任务展示顺序。直接导入保留原件和映射。选择脱敏后仅保存处理后的表格和映射。准备材料可参考 [CSV 模板](examples/import_template.csv) 或 [XLSX 模板](examples/import_template.xlsx)。
-
-## 评审清单与统计
-
-清单在进入页面时加载，后续由用户点击“刷新”或切换统计口径更新，没有定时刷新。搜索只筛选当前表格，统计和导出仍覆盖整个项目。
-
-- 默认统计已提交的最新人工评价，复核优先，每项任务只计一次。可切换到原始评价或包含草稿。
-- 数值指标提供平均数、中位数、样本方差、样本标准差、最小值和最大值。
-- 分类指标提供选项数量与占比，不计算均值和方差。多选指标的占比合计可能超过 100%。
-- 未评分、不适用和无法判断不参与计算，零分参与计算。样本方差和标准差使用 `n−1`，有效数值不足两个时留空。
-
-清单 Excel 包含“评审清单”“指标统计”“统计口径”三个工作表，使用导出时的最新快照。文件下载后不会自动更新，也不包含 AI 评分或原始模型身份字段。
-
-成果导出的 CSV 是评分长表，JSONL 保留评价及复核历史；ZIP 另含量表、标注、AI 记录（如有）、HTML 报告与审计日志，可选择附带原始材料。ZIP 是结果包，目前不能一键恢复项目。
-
-## 可选模型 API
-
-人工评分和离线翻译无需 API。需要模型辅助时，在首页“API 与软件设置”中填写服务商、模型名称、Base URL 和密钥，再点击“测试连接”。页面会显示保存、测试及成功或失败状态；仅保存配置不代表连接成功。
-
-接口使用 OpenAI 兼容的 Chat Completions 协议，请求地址为 `Base URL + /chat/completions`。服务商预设包括 DeepSeek、通义千问、OpenAI 和 Ollama，也可填写自定义地址。密钥存放在操作系统密钥库，不写入源代码或导出文件。模型需要返回兼容的 JSON 对象。
-
-| 项目模式 | 行为 |
-| --- | --- |
-| 严格独立盲评（默认） | 禁止模型评分和分析辅助；本地翻译仍可使用 |
-| AI 辅助 | 确认研究方案允许后，在工作台授权发送材料并主动调用证据核查、文本解释、理由整理或规则提取 |
-| 人机独立 | 先提交人工评价，再调用模型；原始人工评价锁定，AI 结果与后续复核分别保存 |
-
-连接测试只发送固定测试请求，不发送项目材料。工作台辅助调用会把相应材料发到配置的服务。AI 结果不会覆盖人工分数，接口失败不阻止人工评审。当前自动化验收使用模拟服务验证接口流程，未逐一验证外部服务商的实时兼容性。
-
-完整步骤、结果位置和常见错误见 [API 使用与测试指南](docs/API_TEST_GUIDE_CN.md)。
-
-## 数据保存与盲法
-
-项目数据库、原始文件、壁纸和翻译模型保存在 `data/`。备份时停止服务并复制整个目录；`BIOREVIEW_DATA` 可更改数据位置，`BIOREVIEW_TRANSLATION_MODEL` 可指定已安装的翻译模型目录。API 密钥由操作系统密钥库另行管理，不在该目录备份中。
-
-普通任务接口隐藏原始数据字典、源回答列名和 metadata。回答正文中的模型自述、文风或材料本身仍可能泄露身份，需要材料提供者检查。科研结果导出可能保留原始身份字段，应与盲评人员隔离保管。
-
-`data/`、`.env`、虚拟环境和构建产物均被 Git 忽略。本机导入的研究材料不会随代码提交上传。
-
-## 开发与验证
-
-后端采用 FastAPI + SQLite，前端采用 Vue 3 + TypeScript，Vite 负责构建。初始化完成后，开发时可保持后端运行，另开终端启动前端：
-
-```powershell
-Set-Location frontend
-npm run dev
-```
-
-在仓库根目录运行测试和构建：
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_core tests.test_review_checklist tests.test_research tests.test_import_formats -v
-.\.venv\Scripts\python.exe -m unittest tests.test_translation -v
+```bash
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+npm --prefix frontend ci
 npm --prefix frontend run build
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-翻译测试含真实 CPU 推理，需要先安装离线模型。测试使用临时数据目录，覆盖导入、评分、锁定、复核、导出、统计口径与模型接口错误处理。
+For optional offline English-to-Chinese translation on Linux, run `.venv/bin/python scripts/install_translation.py`.
 
-| 目录 | 内容 |
+Keep the terminal open while reviewing. Press `Ctrl+C` to stop. These instructions were tested on Windows only.
+
+## Try a blind review
+
+Open **从摘要到结论 · 证据盲评** and choose **继续练习**. The sample pairs three fictional questions with answers from two mock models. Four answers already have scores and explanations. Rate the last two, then open **报告与成果导出** and confirm unblinding to compare the models. Unblinding locks the scores.
+
+| Project dashboard | Model comparison |
 | --- | --- |
-| `backend/` | 后端接口、数据库、指标、翻译与统计 |
-| `frontend/` | 项目首页和评审界面 |
-| `examples/` | 虚构测试材料与导入模板 |
-| `docs/` | 截图与操作指南 |
-| `scripts/` | Windows 初始化、启动与模型安装 |
-| `tests/` | 核心流程、统计和翻译测试 |
-| `data/` | 本地运行数据，不提交到仓库 |
+| [![Four of six reviews are complete. The dashboard highlights the next step.](docs/screenshots/project.png)](docs/screenshots/project.png) | [![Scores by model with 95% confidence intervals for the fictional exercise](docs/screenshots/comparison.png)](docs/screenshots/comparison.png) |
 
-## 当前限制与许可
+For your own study, start with the [Excel template](examples/import_template.xlsx) or [CSV template](examples/import_template.csv). Choose a rubric, review independently or exchange offline task files with colleagues, and export scores to Excel, CSV or JSONL. The interface defaults to Chinese. **EN · Beta** translates part of the interface.
 
-v0.3 每台设备运行本地实例，离线交换评审包，无在线账号、云同步或生产网络鉴权，服务默认只监听 `127.0.0.1`。指标预设便于配置，不代表经过临床验证的官方量表。多人一致性仅纳入已回收的独立评分，具体计算口径见协作指南。
+**Data privacy.** The local database is unencrypted. Remove identifying details before import. Optional AI features send selected content to the model service you configure.
 
-代码采用 [Apache-2.0](LICENSE)。界面布局参考 [Homepage](https://github.com/gethomepage/homepage)，由 Vue 独立实现；未移植其第三方服务集成。字体、图标、翻译模型与用户提供图片的说明见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+[User guide (Chinese)](docs/USER_GUIDE_CN.md) · [Report an issue](https://github.com/Xey1H/Blind-Review-Workbench/issues) · [Apache 2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

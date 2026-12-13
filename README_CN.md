@@ -1,118 +1,53 @@
-# BioReview v0.3
+# BioReview
 
-[免安装版与 v0.3 操作指南](docs/V03_CN.md) · 下面的安装命令适用于 Windows 源码版。
+[English](README.md) · 简体中文 · [快速开始](#快速开始)
 
-[项目备份、离线多人评审、仲裁与揭盲](docs/RESEARCH_CN.md)
+BioReview 是一款在本机运行的医学 AI 回答盲评工具。评审时，工作台隐藏模型名称。你可以对照原始证据给回答打分，标出缺乏依据的说法，揭盲后再比较各模型的表现。**人工评审无需 API 密钥。**
 
-Medical AI Human Evaluation Workbench
+![左栏摘要说明没有收集满意度问卷，中栏标出了回答虚构的调查结果，右栏记录评分和理由。](docs/screenshots/review.png)
 
-本地运行的医学 AI 人工盲评工作台。首页按用户提供的 Homepage 参考重新实现：顶部资源组件、分组服务卡片、数据小组件和书签行。支持背景、明暗主题、配色、组件选择与布局设置。评审数据保存在本地 SQLite。
+## 快速开始
 
-![Homepage 式首页](docs/homepage.png)
+安装 [Python 3.11](https://www.python.org/downloads/) 和带 npm 的 [Node.js 22 或 24](https://nodejs.org/zh-cn/download)。[下载源码 ZIP](https://github.com/Xey1H/Blind-Review-Workbench/archive/refs/heads/main.zip) 并解压，打开包含本文件的项目目录。首次安装需要联网。
 
-![项目工作区与放大的书签](docs/project.png)
+### Windows
 
-![三栏盲评工作台](docs/workbench.png)
+先双击 `首次安装.bat`，安装完成后双击 `启动 BioReview.bat`，浏览器会打开 [BioReview](http://127.0.0.1:8000)。以后只需双击启动文件。
 
-## 快速启动
+### macOS
 
-需要 Windows、Python 3.11、Node.js 22 或 24。首次初始化：
+在项目目录打开终端，运行以下命令。脚本首次运行时会安装依赖，随后打开 [BioReview](http://127.0.0.1:8765)。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
-powershell -ExecutionPolicy Bypass -File scripts/start.ps1
+```bash
+bash scripts/start_macos.command
 ```
 
-打开 http://127.0.0.1:8000 。关闭运行服务的终端会停止服务；重启后项目和评分仍保留。数据目录为 `data/`，备份时请复制整个目录。支持用 `BIOREVIEW_DATA` 环境变量更改数据位置。默认只监听 `127.0.0.1`，面向本机单用户，不作为公开网络服务使用。
+### Linux
 
-开发时后端启动方式同上，另开终端 `cd frontend; npm run dev`，访问 Vite 输出的地址。
+在项目目录运行以下命令，然后打开 [BioReview](http://127.0.0.1:8000)。以后只需运行最后一行。
 
-## 界面与组件
-
-首页可筛选进行中或已归档的项目，右上角提供全局 API 设置。点击「新建项目」可导入虚构示例。项目页按「材料导入 → 评审配置 → 盲评工作台 → 报告与成果导出」展示四步流程，下方是评审清单、结果复核、多人协作、项目设置与备份。工作台、清单和复核可直接互跳。所有页面沿用同一背景与滤镜。
-
-功能页顶部的“工作区 明 / 暗”独立控制中央阅读与操作区域，包括三栏工作台、输入框和评分控件，默认暗色。切换不改变外层壁纸，选择自动保存，刷新或进入其他功能页后继续沿用。工作台内部不再重复显示项目标题和保存状态栏。
-
-项目工作区下方的“书签编辑”和盲评工作台顶部的“管理书签”均可维护当前项目链接；书签按项目独立保存。只有盲评工作台左侧按添加顺序纵向显示全部项目书签，悬停或键盘聚焦时向右展开名称及完整跳转地址，点击在新标签页打开。没有书签时不显示侧栏；数量较多时可纵向滚动。新项目默认包含默沙东中文专业版、PubMed、中华医学期刊网、Medscape、国家药监局药物临床试验登记平台和 NEJM；旧版预设升级保留自定义链接，之后的增删改不会被重置。
-
-- 顶部齿轮打开“自定义首页”，可以调整背景、主题、组件和布局。点击项目页标题或评审者编号修改基本信息。历史评价保留提交时的编号。
-- 深浅主题、21 种配色、3 张原创矢量背景、纯色；支持上传 PNG/JPEG/WebP 和远程图片地址，调节模糊、亮度、饱和度、遮罩、卡片透明度与模糊。
-- 系统资源为本机真实 CPU、内存、磁盘数据，每 5 秒更新；时间采用 Asia/Shanghai。
-- 顶部资源、时钟、问候语，以及项目内的工作空间、工具分组可独立显示或隐藏。首页项目列表始终保留。
-- 支持 2–4 列、内容宽度、紧凑布局、分组折叠、拖动排序、书签增删改名称/说明，以及界面配置 JSON 导入/导出。
-- 隐藏分组不删除数据。界面配置自动保存至本地数据库。
-
-## 评审流程
-
-1. 新建项目，填写项目名和评审者编号。可从 `examples/` 导入虚构示例文件。
-2. 上传材料，预览并确认字段映射。
-3. 选择或自定义评价指标、评分方式和选项。首次提交或分发后材料与量表锁定，需要新标准时新建项目。
-4. 三栏工作台分别阅读材料、匿名回答和评价面板。评分与理由自动保存；低分及风险判断按配置要求理由。
-5. 选中回答文字添加错误类型、严重程度、理由与证据。A/B 标注分别关联回答。
-6. 结果复核检查缺失评分、理由、疑难样本、人机分歧和严重风险。建立复核评价时填写复核意见，单独保存。
-7. 在「报告与成果导出」按需选择过程清单、原始记录、多人一致性或揭盲与模型对比。未完成评分保持缺失，不自动补分。
-
-评价面板一次显示一个指标。数字键选择评分（如二元判断 `1` 是、`2` 否），`Enter` 进入理由输入框，再按 `Enter` 检查并进入下一指标；`Shift + Enter` 在理由中换行。必填评分、必填理由及数值范围不符合要求时会留在当前指标。`N` 选择不适用，`U` 选择无法判断（以量表允许为准）。数值评分可直接在数字框输入。
-
-完成全部指标后显示检查列表，可返回修改。`Ctrl + Enter` 提交并下一条，`Alt + ←/→` 切换任务。理由输入中的普通数字不会触发评分，输入法组词期间的 Enter 不推进指标。A/B 回答在中间栏分节展示。
-
-原始评审材料和匿名回答含英文时，各栏显示“译为中文”，点击直接在本机 CPU 上运行离线英译中模型，无需 API Key，没有外部翻译请求或授权弹窗。译文支持“原文 / 对照 / 中文”切换，并缓存在本地。原文和人工评分保持独立，错误标注仍选取原文。翻译只处理当前栏文字，不处理附件。Markdown 标题、列表、网址及代码保留；长文本分段处理。
-
-初始化脚本自动安装 CTranslate2、SentencePiece，并下载约 71 MB 的 Argos en-zh 1.9 模型包，校验 SHA-256 后保存到 `data/models/en-zh/`。下载只获取公开模型，不发送项目材料。安装完成后翻译可断网使用，也不会自动联网补下载。单独安装命令：`.\.venv\Scripts\python.exe scripts/install_translation.py`；可用 `BIOREVIEW_TRANSLATION_MODEL` 指向已安装的模型目录。该通用模型的医学术语译法仍需结合原文阅读。
-
-## 导入格式
-
-支持 `.xlsx`、UTF-8 `.csv`、对象数组 `.json`、逐行对象 `.jsonl`。`.md` 基础导入为单条回答，问题为文件名，可在映射页确认。PDF、DOCX、MD 可作为原始附件保存；PDF 浏览器预览，Word 下载后本地打开。
-
-问答表需有 `question` 和 `response`。缺少 `sample_id` 时自动生成稳定编号。支持 `response_id`、`context`、`reference_answer`、`evidence`、`references`、`specialty`、`instructions`、`rubric`、`conversation` 和 `metadata`。参考答案和证据不是必填。
-
-长表每行一个回答；宽表在映射页勾选多个回答列，转换为独立任务，或明确选中两个列组成 A/B 任务。默认保留顺序，只有勾选随机化才改变任务展示顺序。原文件、字段映射及任务来源分别保留。
-
-`examples/clinical_qa.xlsx`、`evidence_review.jsonl`、`pairwise_review.csv` 是三套小型虚构材料；`import_template.csv` 与 `import_template.xlsx` 为准备模板。这些材料仅用于软件演示，不构成医疗建议或研究结果。
-
-## 评审清单与实时统计
-
-项目内的“评审清单”提供实时评分表和指标统计。进入页面时加载数据，后续通过“刷新”按钮或切换统计口径更新，不定时刷新，也不在切回页面时自动刷新；搜索仅筛选显示的任务，不改变全项目统计或导出范围。默认统计已提交的最新人工评价（复核优先，每任务一次），可切换原始评价或包含草稿。数值指标显示平均数、中位数、样本方差、样本标准差、最小值和最大值；分类指标显示数量与占比。不适用、无法判断和缺失不参与计算，零分参与；样本方差和标准差按 n−1 计算，n<2 时留空。下载的 Excel 包含“评审清单”“指标统计”“统计口径”三个工作表，使用导出时的最新快照，不包含原始模型身份字段，也不会自行连接软件更新。
-
-## API 与研究独立性
-
-在首页“API 与软件设置”填写 Provider、Base URL、密钥、模型、超时和 Temperature。兼容 DeepSeek、通义千问、OpenAI、Ollama 和自定义 OpenAI 接口；请求路径为 `Base URL + /chat/completions`。密钥保存在操作系统密钥库，不写入源代码、数据库配置、普通日志或导出文件。更换服务商后请填写对应密钥。
-
-“评审配置”选择项目辅助模式。默认严格盲评禁止调用评分及分析辅助接口；离线阅读翻译不依赖这些接口，不改变项目模式。AI 辅助模式需要确认研究方案允许，工作台再勾选发送授权并主动调用。提供证据核查、文本解释、理由整理及规则提取建议。人机独立模式先完成医生评分，调用时锁定医生原始评价，AI 评分与人机差异独立保存；可另建复核评价。接口失败不阻止人工评审。
-
-AI 输出只作为独立建议；量表校验失败不进入正式评分。自动化验收使用模拟模型验证调用、失败、结构化评分及差异流程，未逐一验证外部服务商的实时兼容性。API 连接测试会发送固定测试请求，不发送项目材料，并在按钮旁持续显示测试中、成功或失败状态。操作步骤与六条虚构测试材料见 [API 使用与测试指南](docs/API_TEST_GUIDE_CN.md)。
-
-## 导出与盲法
-
-Excel 默认包含六个工作表，揭盲后增加来源对照表；CSV 为样本/回答/指标/评审轮次长表，区分未评审、不适用、无法判断；JSONL 保留完整评分、复核历史及标注。ZIP 包含上述文件、量表、标注、待复核表、AI 记录（如有）、HTML 报告、审计日志，可选原始材料。
-
-正常任务接口不返回原始数据字典、源回答列名和 metadata；可能暴露模型身份的列在导入时提示。回答内的模型自述和错误匿名化材料无法自动消除，应由材料提供者处理。揭盲后的科研导出保留原始输入字段和映射，可能含模型身份，应与盲评人员隔离保管。
-
-## 验收
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest tests.test_core tests.test_review_checklist -v
-.\.venv\Scripts\python.exe -m unittest tests.test_translation -v
-cd frontend
-npm run build
+```bash
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-集中验收使用独立临时数据库，覆盖真实文件导入、内置与自定义量表、保存与重新读取、量表锁定、匿名任务接口、严格模式、API 失败与独立评分模拟、复核和 XLSX/CSV/JSONL/ZIP 的编号对应；另覆盖界面配置保存、图片上传和资源接口。浏览器中实际验证了评分提交、任务切换与返回后评分恢复。
+Linux 如需离线英译中，另运行 `.venv/bin/python scripts/install_translation.py`。
 
-## 目录
+使用期间请保持终端打开，按 `Ctrl+C` 停止服务。以上步骤仅在 Windows 上实机验证过。
 
-`backend/` FastAPI、SQLite 存取、指标预设；`frontend/` Vue 3 + TypeScript；`examples/` 虚构材料与模板；`scripts/` Windows 初始化及启动；`tests/` 核心流程验收；`data/` 本地项目与原文件。
+## 试评两条回答
 
-## 当前限制
+打开 **从摘要到结论 · 证据盲评**，点击 **继续练习**。示例里有 3 道虚构题，每道题都由两个虚构模型分别作答。前 4 条附有示范评分和理由。评完剩下的 2 条，在 **报告与成果导出** 中确认揭盲，即可查看模型对比。揭盲后评分会锁定。
 
-本地 v0.3 支持多人离线分发，无在线多人账号、云同步或生产网络鉴权。Homepage 的界面机制按当前用途重建，未迁移其数百个第三方服务集成、Docker/Kubernetes 自动发现、天气或 PWA。英文覆盖主要导航与常用操作，部分高级配置和医学预设说明仍为中文。已锁定量表支持记录定义文字勘误，结构调整请创建新项目。A/B 支持分节阅读和并排对照。文本标注记录基于渲染文本的范围及摘录，不是完整富文本编辑器。项目 ZIP 用于分析，恢复项目请用 .bioreview 备份。
+| 项目进度 | 揭盲后的模型对比 |
+| --- | --- |
+| [![已完成 6 条回答中的 4 条，项目页高亮下一步](docs/screenshots/project.png)](docs/screenshots/project.png) | [![虚构练习中两个模型的各项得分及 95% 置信区间](docs/screenshots/comparison.png)](docs/screenshots/comparison.png) |
 
-指标为参考研究整理的产品预设，不宣称统一官方量表或临床验证。
+准备自己的研究时，可按 [Excel 模板](examples/import_template.xlsx) 或 [CSV 模板](examples/import_template.csv) 整理材料。选好量表后，可以独立评分，也可以通过离线任务包邀请同事评审。结果支持导出为 Excel、CSV 或 JSONL。界面默认使用中文，点击 **EN · Beta** 可切换部分界面为英文。
 
-## 参考资料与许可
+**数据隐私**　本地数据库未加密，请在导入前去除身份信息。使用可选的 AI 功能时，所选内容会发送到你配置的模型服务。
 
-[QUEST](https://doi.org/10.1038/s41746-024-01258-7)、[HealthBench](https://openai.com/index/healthbench/)、[Nature Medicine](https://doi.org/10.1038/s41591-026-04431-5)、[OMNI](https://www.jmir.org/2026/1/e100531/)。参考链接来自需求说明，本版本未重新开展文献核验。
-
-项目原创代码采用 Apache-2.0，见 `LICENSE`。UI 布局参考 [Homepage](https://github.com/gethomepage/homepage)，未复制其源码、品牌图标或截图。Manrope 字体使用 OFL，Lucide 图标使用 ISC，依赖遵循各自许可证。
-
-书签侧栏只在盲评工作台显示；项目页下方可展开「书签编辑」。全部项目首页以及导入、配置、清单、复核、导出、软件设置页均不显示书签侧栏或编辑器。
+[使用指南](docs/USER_GUIDE_CN.md) · [反馈问题](https://github.com/Xey1H/Blind-Review-Workbench/issues) · [Apache 2.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

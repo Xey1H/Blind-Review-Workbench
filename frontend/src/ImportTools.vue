@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 type Row=Record<string,any>
-const props=defineProps<{pid:string,preview:Row,field?:string,api:(path:string,init?:RequestInit)=>Promise<any>}>()
+const props=defineProps<{pid:string,generateMode:boolean,preview:Row,field?:string,api:(path:string,init?:RequestInit)=>Promise<any>}>()
 const emit=defineEmits(['clean','generated','running'])
 const path='/projects/'+props.pid
 const identity=ref(true),working=ref(false),error=ref(''),names=ref(''),destination=ref(''),agree=ref(false)
@@ -19,6 +19,7 @@ async function clean(){
   if(!disposed)emit('clean',d)
  }catch(e:any){error.value=e.message}finally{running(false)}
 }
+watch(()=>props.generateMode,v=>{agree.value=false;if(v&&!destination.value)void configure()},{immediate:true})
 async function configure(){
  try{const d=await props.api('/settings');destination.value=d.base_url;names.value=d.model}
  catch(e:any){error.value=e.message}
@@ -48,21 +49,20 @@ async function generate(){
   <div class="button-row"><label><input type="checkbox" v-model="identity"/> 一并遮盖正文中的模型名</label>
    <button class="secondary" :disabled="working" @click="clean">脱敏并重新预览</button>
   </div>
-  <p>最多列出前 100 处。直接导入将保存原文件，脱敏会替换预览并仅保存处理后的表格。请复查误判和遗漏。</p>
+  <p>最多显示 100 处。直接导入保留原件，脱敏后仅保存处理过的表格。</p>
  </details>
- <p v-else class="muted">规则未发现常见身份线索。请人工复查正文、列名和附件。</p>
- <details @toggle="($event.target as HTMLDetailsElement).open&&!destination&&configure()">
-  <summary>只有题库？批量生成匿名回答</summary>
-  <p>仅发送所选问题列「{{field||'请先在下方映射医学问题'}}」至 {{destination}}。使用同一接口的密钥，按行依次请求，可能产生费用。</p>
+ <p class="muted"><span v-if="preview.identity_fields.length">模型列（{{preview.identity_fields.join('、')}}）默认隐藏。 </span>请核对正文和附件中的身份信息。</p>
+ <div v-if="generateMode">
+  <p>仅发送「{{field||'请选择医学问题列'}}」至 {{destination}}。共 {{total}} 次请求，可能产生费用。</p>
   <label>模型名称，每行一个<textarea rows="3" v-model="names" :disabled="working"/></label>
-  <p>共 {{preview.count}} 道题 × {{models.length}} 个模型。新表仅保留问题和回答，自动生成样本编号。请在导入前再次检查身份线索。离开页面会丢失生成进度。</p>
+  <p>共 {{preview.count}} 道题 × {{models.length}} 个模型。新表仅保留问题和回答，离开页面会丢失进度。</p>
   <label><input type="checkbox" v-model="agree" :disabled="working"/> 我已核对授权和脱敏情况，同意发送上述问题</label>
   <div class="button-row">
    <button v-if="working" class="secondary" @click="stop=true">当前请求结束后暂停</button>
    <button v-else :disabled="!agree||!field||!total||!destination" class="primary" @click="generate">{{done?'继续':'开始'}}生成</button>
    <span role="status">{{done}} / {{total}} 次请求</span>
   </div>
- </details>
+ </div>
  <p v-if="error" role="alert" class="notice warning">{{error}}</p>
 </template>
 <style scoped>

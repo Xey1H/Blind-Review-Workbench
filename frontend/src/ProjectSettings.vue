@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import {computed,ref,onMounted} from 'vue'
+import {Download,RotateCcw} from 'lucide-vue-next'
+import {useProjectAction,when,type Row,type Ask} from './useProjectAction'
+const props=defineProps<{project:Row,tasks:Row[],ask:Ask,api:(path:string,init?:RequestInit)=>Promise<any>}>()
+const emit=defineEmits(['open','updated'])
+const base='/projects/'+props.project.id
+const {loading,error,status,run,request,confirm}=useProjectAction(props.ask)
+const snapshots=ref<Row[]>([]),mode=ref('template'),count=ref(Math.min(10,props.tasks.length))
+const password=ref(''),repeatPassword=ref(''),encrypted=ref(true)
+const form=ref({name:props.project.name,description:props.project.description||'',reviewer_id:props.project.reviewer_id})
+const changed=computed(()=>Object.entries(form.value).some(([k,v])=>v!==(props.project[k]||'')))
+function saveInfo(){
+ run(async()=>{
+  const fields={name:form.value.name.trim(),description:form.value.description.trim(),reviewer_id:form.value.reviewer_id.trim()}
+  const updated=await props.api(base,{method:'PATCH',body:JSON.stringify(fields)})
+  form.value=fields
+  emit('updated',updated)
+  status.value='项目资料已保存'
+ })
+}
+async function reload(){snapshots.value=await request(base+'/snapshots')}
+function backup(){
+ run(async()=>{
+  if(!encrypted.value&&!await confirm('导出未加密文件','文件包含原始材料、身份映射和评分，请确认保存位置。','继续下载'))return
+  await request(base+'/backup',encrypted.value?{password:password.value}:undefined,'BioReview-'+props.project!.id.slice(0,8)+'.bioreview')
+  password.value='';repeatPassword.value=''
+ })
+}
+onMounted(()=>run(reload))
+</script>
+<template>
+ <div class="project-manager" :aria-busy="loading">
+  <p v-if="error" role="alert" class="notice warning">{{error}}</p>
+  <p v-else-if="status||loading" role="status" class="notice">{{loading?'正在处理…':status}}</p>
+  <fieldset :disabled="loading">
+    <section class="form-panel" v-if="!project.assignment">
+     <h2>基本信息</h2>
+     <form @submit.prevent="saveInfo">
+      <div class="form-grid">
+       <label>项目名称<input required maxlength="200" v-model="form.name"/></label>
+       <label>评审者编号<input required maxlength="80" v-model="form.reviewer_id"/></label>
+      </div>
+      <label>项目说明<textarea v-model="form.description" rows="2"/></label>
+      <div class="manager-actions"><button class="primary" :disabled="!changed||!form.name.trim()||!form.reviewer_id.trim()">保存基本信息</button><span class="muted">历史评价保留原编号</span></div>
+     </form>
+    </section>
+    <section v-else class="form-panel"><h2>{{project.name}}</h2><p>任务包已指定评审者 {{project.reviewer_id}}</p></section>
+    <section v-if="!project.assignment" class="form-panel"><h2>复制项目</h2>
+     <p>保留量表和书签，不复制评分、附件和协作记录。</p>
+     <div class="manager-actions"><select v-model="mode" aria-label="复制范围"><option value="template">仅配置</option><option value="materials">配置与全部任务</option><option value="pilot">抽样预评审</option></select>
+      <input v-if="mode==='pilot'" v-model.number="count" type="number" min="1" :max="tasks.length" aria-label="抽样数量"/>
+      <button class="primary" @click="run(async()=>emit('open',(await request(base+'/copy',{mode,count})).id))">创建副本</button>
+     </div>
+    </section>
+    <section class="form-panel">
+     <h2>项目备份</h2><p>口令丢失后无法恢复。换电脑时从首页「导入与回收站」打开备份。</p>
+     <label class="compact-check"><input type="checkbox" v-model="encrypted"/>使用口令加密备份</label>
+     <div v-if="encrypted" class="manager-actions"><input v-model="password" type="password" placeholder="备份口令，至少 10 个字符" autocomplete="new-password"/><input v-model="repeatPassword" type="password" placeholder="再次输入口令" autocomplete="new-password"/><span v-if="repeatPassword&&password!==repeatPassword">两次口令不一致</span></div>
+     <button class="primary" :disabled="encrypted&&(password.length<10||password!==repeatPassword)" @click="backup"><Download :size="16"/>{{encrypted?'下载加密备份':'下载未加密备份'}}</button>
+    </section>
+    <section class="form-panel">
+     <div class="section-heading"><h2>本机快照</h2><button class="secondary" @click="run(async()=>{snapshots=await request(base+'/snapshots',{});status='已保存本机快照'})">保存快照</button></div>
+     <details class="info"><summary>ⓘ 快照规则</summary><p>每完成 20 条、完成全部任务时，以及首次分发、合并、撤销导入和揭盲前自动保存。保留最近 5 份，恢复时会建立独立副本。本机快照和工作数据库未加密。</p></details>
+     <div v-for="s in snapshots" :key="s.id" class="manager-row"><strong>{{when(s.time*1000)}}</strong><span>{{(s.size/1024).toFixed(1)}} KB</span>
+      <button class="secondary" @click="run(async()=>emit('open',(await request(base+'/snapshots/'+s.id,{})).id))"><RotateCcw :size="15"/>恢复为副本</button>
+     </div>
+    </section>
+  </fieldset>
+ </div>
+</template>
+<style scoped src="./project-actions.css"></style>

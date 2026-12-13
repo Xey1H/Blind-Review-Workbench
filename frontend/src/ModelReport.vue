@@ -29,21 +29,25 @@ function save(blob:Blob,ext:string){
 function methods(){save(new Blob([data.value!.methods],{type:'text/plain;charset=utf-8'}),'txt')}
 function saveFigure(){if(chart.value)save(new Blob([new XMLSerializer().serializeToString(chart.value)],{type:'image/svg+xml;charset=utf-8'}),'svg')}
 onMounted(async()=>{
- try{const r=await fetch(url);const d=await r.json();if(!r.ok)throw Error(d.detail);data.value=d}
+ try{const r=await fetch(url);const d=await r.json();if(!r.ok)throw Error(d.detail);data.value=d;if(!d.stats.length&&d.ab.length)view.value='ab'}
  catch(e:any){error.value=e.message}
 })
 </script>
 <template>
  <section class="form-panel report">
-  <div class="section-heading"><h2>模型比较报告</h2><a v-if="data" class="secondary" :href="url+'?excel=true'" download>下载 Excel</a></div>
-  <p v-if="error" role="alert">{{error}}</p><p v-else-if="!data">正在计算配对差异和置信区间…</p>
+  <div class="section-heading"><h2>模型比较报告</h2><a v-if="data" class="secondary" :href="url+'?excel=true'" download>下载模型比较 Excel</a></div>
+  <details class="info" v-if="data"><summary>ⓘ 统计口径</summary>
+   <p class="muted">分组取自原表的模型名称、回答列名或回答编号，请核对揭盲对照表。单回答统计数值、等级与二元指标；双回答统计 A/B 偏好。缺少来源或重复配对排除 {{data.excluded}} 项。</p>
+   <p v-if="view==='ranking'" class="muted">按指标拟合 Bradley–Terry 模型，至少三个模型通过有胜负的比较相连才排名。对数强度越高，越倾向胜出。仅作探索。</p>
+   <p v-if="view==='pairs'||view==='ab'" class="muted">p 值采用双侧精确符号检验，检验胜负方向是否均衡，不检验均值差。平局和均不合格不计胜率。小样本区间仅供探索。</p>
+   <p v-if="view==='errors'" class="muted">按独立评审记录计数，多人标记同一处会分别计入。</p>
+   </details>
+   <p v-if="error"  role="alert">{{error}}</p><p v-else-if="!data">正在计算配对差异和置信区间…</p>
   <template v-else>
    <div class="button-row"><button v-for="(label,k) in names" :class="view===k?'primary':'secondary'" @click="view=k;metric=''">{{label}}</button></div>
-   <p class="muted">分组取自原表的模型名称、回答列名或回答编号，请核对下方揭盲表。单回答统计数值、等级与二元指标；双回答统计 A/B 偏好。缺少来源或重复配对排除 {{data.excluded}} 项。</p>
    <div class="button-row"><select v-if="metrics.length" v-model="metric" aria-label="比较指标"><option value="">全部指标</option><option v-for="m in metrics">{{m}}</option></select>
     <button v-if="bars.length" class="secondary" @click="saveFigure">导出 SVG 图</button>
    </div>
-   <p v-if="view==='ranking'" class="muted">按指标拟合 Bradley–Terry 模型，至少三个模型通过有胜负的比较相连才排名。对数强度越高，越倾向胜出。仅作探索。</p>
    <p v-if="!rows.length">没有可比较的记录。</p>
    <div v-if="bars.length" class="plot">
     <svg ref="chart" xmlns="http://www.w3.org/2000/svg" :viewBox="'0 0 980 '+(bars.length*34+60)" width="980" :height="bars.length*34+60" style="font-family:Arial,'Microsoft YaHei',sans-serif;font-size:14px">
@@ -60,8 +64,6 @@ onMounted(async()=>{
    <div v-if="rows.length" class="table-scroll"><table><thead><tr><th v-for="label in tables[view]">{{label}}</th></tr></thead>
     <tbody><tr v-for="r in rows"><td v-for="(_,key) in tables[view]">{{number(r[key])}}</td></tr></tbody></table>
    </div>
-   <p v-if="view==='pairs'||view==='ab'" class="muted">p 值采用双侧精确符号检验，检验胜负方向是否均衡，不检验均值差。平局和均不合格不计胜率。小样本区间仅供探索。</p>
-   <p v-if="view==='errors'" class="muted">按独立评审记录计数，多人标记同一处会分别计入。</p>
    <details><summary>研究方法草稿</summary><p>{{data.methods}}</p><button class="secondary" @click="methods()">下载方法说明</button></details>
   </template>
  </section>

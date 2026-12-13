@@ -11,7 +11,12 @@ import ImportTools from './ImportTools.vue'
 import HomeDashboard from './HomeDashboard.vue'
 import MetricWizard from './MetricWizard.vue'
 import TranslationToolbar from './TranslationToolbar.vue'
-import ProjectManager from './ProjectManager.vue'
+import TeamReview from './TeamReview.vue'
+import ProjectLibrary from './ProjectLibrary.vue'
+import SoftwareUpdate from './SoftwareUpdate.vue'
+import MaterialHistory from './MaterialHistory.vue'
+import ProjectSettings from './ProjectSettings.vue'
+import ReportCenter from './ReportCenter.vue'
 import ReviewChecklist from './ReviewChecklist.vue'
 import ReviewRecord from './ReviewRecord.vue'
 import {filteredRows,adjacentIndex,ratingProblem} from './reviewFlow'
@@ -41,8 +46,8 @@ function translatedText(scope:'source'|'answer',key:string){return task.value?.t
 function translated(record:Obj){const row=taskList.value.find(t=>t.id===record.task_id);if(row)row.translations={...row.translations,[record.scope]:record}}
 watch(translationModes,()=>selectedText.value='',{deep:true})
 const fontSize=ref(Math.max(12,Math.min(24,Number(localStorage.getItem('bioreview-font'))||17))), textSearch=ref(''), selectedText=ref(''), selectedAnswer=ref('A'), annotation=ref<Obj>({type:'医学事实错误',severity:'一般',reason:'',evidence:''}), annotationOpen=ref(false), selectionStart=ref(-1)
-const exportBasis=ref('latest'),balanceAB=ref(true),importErrors=ref<string[]>([]),seed=ref('')
-const preview=ref<Obj|null>(null), mapping=ref<Obj>({}), answerFields=ref<string[]>([]), pairwise=ref(false), generateIds=ref(false), randomize=ref(false), importName=ref('')
+const build=ref<Obj>({}),importMode=ref<'table'|'generate'>('table'),reportOptions=ref<Obj>({}),balanceAB=ref(true),importErrors=ref<string[]>([]),seed=ref('')
+const preview=ref<Obj|null>(null), mapping=ref<Obj>({}), answerFields=ref<string[]>([]), pairwise=ref(false), randomize=ref(false), importName=ref('')
 type DialogOptions={title:string,message:string,confirmLabel:string,inputLabel?:string,expected?:string}
 const dialog=ref<DialogOptions|null>(null),dialogText=ref('')
 let resolveDialog:((value:string|null)=>void)|undefined
@@ -62,7 +67,7 @@ useOverlayFocus(()=>modal.value||standardsOpen.value||annotationOpen.value||!!di
  if(dialog.value){closeDialog();return}
  modal.value=false;standardsOpen.value=false;annotationOpen.value=false
 })
-const config=ref<Obj[]>([]), configDirty=ref(false), templateChoice=ref('clinical'), settings=ref<Obj>({}), consent=ref(false), aiResult=ref<Obj|null>(null), aiOp=ref('evidence'), checkRows=ref<Obj[]>([]), includeRaw=ref(false)
+const config=ref<Obj[]>([]), configDirty=ref(false), templateChoice=ref('clinical'), settings=ref<Obj>({}), consent=ref(false), aiResult=ref<Obj|null>(null), aiOp=ref('evidence'), checkRows=ref<Obj[]>([])
 const connectionState=ref<'idle'|'saving'|'testing'|'success'|'error'>('idle'),connectionMessage=ref('')
 const connectionPending=computed(()=>connectionState.value==='saving'||connectionState.value==='testing')
 let saveTimer:ReturnType<typeof setTimeout>|undefined, toastTimer:ReturnType<typeof setTimeout>|undefined, loadingReview=false
@@ -74,7 +79,15 @@ async function api(path:string,init:RequestInit={}):Promise<any>{
 }
 function notify(msg:string){toast.value=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.value='',3500)}
 async function action(fn:()=>Promise<any>){busy.value=true;error.value='';try{return await fn()}catch(e:any){error.value=e.message;return null}finally{busy.value=false}}
-const go=(id:string)=>router.push({path:'/'+id,query:['projects','library'].includes(id)?{}:{project:selectedId.value}})
+function go(id:string){
+ if(id==='team-report'){reportOptions.value={tab:'team'};id='export'}
+ else if(id==='export')reportOptions.value={}
+ return router.push({path:'/'+id,query:['projects','library','settings'].includes(id)?{}:{project:selectedId.value}})
+}
+function showReport(options:Obj){
+ reportOptions.value=options
+ return router.push({path:'/export',query:{project:selectedId.value}})
+}
 const filteredProjects=computed(()=>projects.value.filter(p=>(p.name+' '+p.description).toLowerCase().includes(search.value.toLowerCase())&&(tab.value==='all'||(tab.value==='finished'?p.total>0&&p.completed===p.total:p.completed<p.total||p.total===0))))
 const total=computed(()=>projects.value.reduce((n,p)=>n+p.total,0)), completed=computed(()=>projects.value.reduce((n,p)=>n+p.completed,0))
 const task=computed(()=>taskList.value[position.value])
@@ -119,7 +132,7 @@ const percent=(p:Obj)=>p.total?Math.round(p.completed/p.total*100):0
 async function refreshProjects(){projects.value=await api('/projects')}
 async function openProject(id:string,target='project'){
  if(saveTimer||pendingSaves||saveState.value==='保存失败，请重试'){clearTimeout(saveTimer);saveTimer=undefined;await saveReview(false)}
- await action(async()=>{if(id!==selectedId.value){preview.value=null;importedCount.value=0;includeRaw.value=false;exportBasis.value='latest';pairwise.value=false;balanceAB.value=true;randomize.value=false;}filter.value='all';completionOpen.value=false;current.value=await api('/projects/'+id);selectedId.value=id;localStorage.setItem('bioreview-project',id); taskList.value=await api('/projects/'+id+'/tasks');config.value=clone(current.value!.metrics);configDirty.value=false;position.value=Math.min(current.value!.position||0,Math.max(0,taskList.value.length-1));loadReview();await go(target)})
+ await action(async()=>{if(id!==selectedId.value){preview.value=null;importedCount.value=0;importMode.value='table';reportOptions.value={};pairwise.value=false;balanceAB.value=true;randomize.value=false;}filter.value='all';completionOpen.value=false;current.value=await api('/projects/'+id);selectedId.value=id;localStorage.setItem('bioreview-project',id); taskList.value=await api('/projects/'+id+'/tasks');config.value=clone(current.value!.metrics);configDirty.value=false;position.value=Math.min(current.value!.position||0,Math.max(0,taskList.value.length-1));loadReview();await go(target)})
 }
 function loadReview(){
  loadingReview=true;const r=task.value?.revised_review||task.value?.review;review.value=r?.ratings?clone(r):{ratings:{},notes:'',annotations:[],flag:false,status:'draft'}
@@ -234,9 +247,9 @@ async function submit(){
 async function createProject(){await action(async()=>{const p=await api('/projects',{method:'POST',body:JSON.stringify(newForm.value)});modal.value=false;await refreshProjects();await openProject(p.id);newForm.value={name:'',description:'',reviewer_id:'R001',template:'clinical'}})}
 async function deleteProject(p:Obj){const confirmed=await ask({title:'移入回收站',message:'项目和评审记录可从首页的「导入与回收站」恢复。请核对并输入项目名。',inputLabel:'项目名称',expected:p.name,confirmLabel:'移入回收站'});if(confirmed===null)return;await action(async()=>{await api('/projects/'+p.id,{method:'DELETE'});if(selectedId.value===p.id){selectedId.value='';current.value=null;taskList.value=[];localStorage.removeItem('bioreview-project')}await refreshProjects()})}
 const generating=ref(false)
-async function startDemo(){
+async function startDemo(kind='clinical'){
  await action(async()=>{
-  const project=await api('/demo/clinical',{method:'POST'})
+  const project=await api('/demo/'+kind,{method:'POST'});modal.value=false
   await refreshProjects()
   await openProject(project.id,'workbench')
   notify('先阅读材料和回答，再用数字键评分，按 Enter 填写理由。')
@@ -244,16 +257,34 @@ async function startDemo(){
 }
 async function generated(f:File,models:string[]){
  await previewFile(f)
- if(preview.value){answerFields.value=models;randomize.value=true;pairwise.value=false}
+ if(preview.value){importMode.value='table';answerFields.value=models;randomize.value=true;pairwise.value=false}
 }
 function updateStudy(p:Obj,kind:string){
  current.value=p
  if(kind==='wording')config.value=clone(p.metrics)
 }
+function setImportMode(mode:'table'|'generate'){
+ if(generating.value||busy.value)return
+ importMode.value=mode
+ importErrors.value=[]
+}
+function schemeSummary(s:Obj){
+ if(s.kind==='level')return s.options.length+' 级'
+ if(s.kind==='numeric')return s.min+' – '+s.max+' 分'
+ const labels:Obj={binary:'是 / 否',category:'分类',ab:'A/B 偏好',rubric:'多选条目',multi:'多选分类',custom:'自定义选项'}
+ return labels[s.kind]||s.kind
+}
+const extraKeys=['sample_id','response_id',...optionalFields]
+const answerCandidates=computed<string[]>(()=>(
+ (preview.value?.fields||[]).filter((field:string)=>answerFields.value.includes(field)||
+ (field!==mapping.value.question&&!extraKeys.some(k=>mapping.value[k]===field)))
+))
+watch(()=>mapping.value.question,q=>{answerFields.value=answerFields.value.filter(f=>f!==q)})
+const detected=computed(()=>extraKeys.filter(k=>mapping.value[k]).length)
 async function uploadFile(e:Event){const f=(e.target as HTMLInputElement).files?.[0];if(f)await previewFile(f)}
 async function dropFile(e:DragEvent){dragOver.value=false;const f=e.dataTransfer?.files?.[0];if(f)await previewFile(f)}
-async function previewFile(f:File){importErrors.value=[];preview.value=null;seed.value=crypto.randomUUID();await action(async()=>{const fd=new FormData();fd.append('file',f);preview.value=await api('/projects/'+selectedId.value+'/preview',{method:'POST',body:fd});mapping.value=clone(preview.value!.mapping);answerFields.value=preview.value!.mapping.response?[preview.value!.mapping.response]:[];importName.value=f.name;generateIds.value=false})}
-async function doImport(){importErrors.value=[];await action(async()=>{const r=await api('/projects/'+selectedId.value+'/import',{method:'POST',body:JSON.stringify({token:preview.value!.token,mapping:mapping.value,answers:answerFields.value,pairwise:pairwise.value,generate_ids:generateIds.value,randomize:randomize.value,balance_ab:balanceAB.value,seed:seed.value})});preview.value=null;importedCount.value=r.count;notify(`已导入 ${r.count} 条任务`);await refreshProjects();await openProject(selectedId.value,'import')})}
+async function previewFile(f:File){importErrors.value=[];preview.value=null;importedCount.value=0;seed.value=crypto.randomUUID();await action(async()=>{const fd=new FormData();fd.append('file',f);preview.value=await api('/projects/'+selectedId.value+'/preview',{method:'POST',body:fd});mapping.value=clone(preview.value!.mapping);answerFields.value=preview.value!.mapping.response?[preview.value!.mapping.response]:[];importName.value=f.name;pairwise.value=current.value?.metrics.some((m:Obj)=>m.scheme.kind==='ab')||false;randomize.value=false})}
+async function doImport(){importErrors.value=[];await action(async()=>{const r=await api('/projects/'+selectedId.value+'/import',{method:'POST',body:JSON.stringify({token:preview.value!.token,mapping:mapping.value,answers:answerFields.value,pairwise:pairwise.value,generate_ids:!mapping.value.sample_id,randomize:randomize.value,balance_ab:balanceAB.value,seed:seed.value})});preview.value=null;importedCount.value=r.count;notify(`已导入 ${r.count} 条任务`);await refreshProjects();await openProject(selectedId.value,'import')})}
 function downloadErrors(){
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob(['\uFEFF'+importErrors.value.join('\r\n')],{type:'text/plain'}))
@@ -264,7 +295,7 @@ function newScheme(kind='level',n=5):Obj{return {kind,name:kind,options:kind==='
 function changeScheme(m:Obj){m.scheme=newScheme(m.scheme.kind)}
 function useTemplate(){config.value=presets.value.custom_templates[templateChoice.value]?clone(presets.value.custom_templates[templateChoice.value]):clone(presets.value.metrics.filter((m:Obj)=>presets.value.templates[templateChoice.value]?.includes(m.id)))}
 function addMetric(){config.value.push({id:'custom_'+Date.now(),name:'自定义指标',name_en:'Custom metric',definition:'',required:true,reason_required:false,low_reason:false,scheme:newScheme()})}
-async function saveConfig(){await action(async()=>{current.value=await api('/projects/'+selectedId.value,{method:'PATCH',body:JSON.stringify({metrics:config.value})});configDirty.value=false;loadReview();notify(t('saved'))})}
+async function saveConfig(start=false){await action(async()=>{current.value=await api('/projects/'+selectedId.value,{method:'PATCH',body:JSON.stringify({metrics:config.value})});configDirty.value=false;loadReview();await refreshProjects();notify(t('saved'));if(start)await go(taskList.value.length?'workbench':'import')})}
 async function saveTemplate(){const name=await ask({title:'保存为我的模板',message:'输入名称以保存当前配置。同名模板会更新。',inputLabel:'模板名称',confirmLabel:'保存模板'});if(name?.trim())await action(async()=>{await api('/templates',{method:'POST',body:JSON.stringify({name:name.trim(),metrics:config.value})});presets.value=await api('/presets');notify('模板已保存')})}
 function reorder(i:number,delta:number){const j=i+delta;if(j>=0&&j<config.value.length)[config.value[i],config.value[j]]=[config.value[j],config.value[i]]}
 function toggleMulti(id:string,value:string){const v=review.value.ratings[id].value;let list=Array.isArray(v)?[...v]:[];list.includes(value)?list=list.filter(x=>x!==value):list.push(value);review.value.ratings[id].value=list}
@@ -350,7 +381,6 @@ function captureSelection(){
 }
 function addAnnotation(){if(!selectedText.value||!canEditReview.value||busy.value)return;review.value.annotations.push({...clone(annotation.value),text:selectedText.value,start:selectionStart.value,end:selectionStart.value+selectedText.value.length,offset_basis:'rendered_text_content',answer:selectedAnswer.value,id:crypto.randomUUID()});annotationOpen.value=false;selectedText.value='';window.getSelection()?.removeAllRanges();annotation.value={type:'医学事实错误',severity:'一般',reason:'',evidence:''}}
 async function refreshChecks(){if(selectedId.value)checkRows.value=await api('/projects/'+selectedId.value+'/checks')}
-async function download(fmt:string){await action(async()=>{await refreshChecks();const r=await fetch(`/api/projects/${selectedId.value}/export/${fmt}?include_raw=${fmt==='zip'&&includeRaw.value&&!!current.value?.revealed_at}&basis=${exportBasis.value}`);if(!r.ok)throw new Error('导出失败');const blob=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download={xlsx:'completed_review.xlsx',csv:'raw_ratings.csv',jsonl:'review_results.jsonl',zip:'BioReview_Completed.zip'}[fmt]!;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);notify('导出文件已生成')})}
 async function saveSettings(silent=false){await api('/settings',{method:'PUT',body:JSON.stringify(settings.value)});settings.value=await api('/settings');if(!silent)notify(t('settingsSaved'))}
 async function testConnection(){
  if(busy.value||connectionPending.value)return
@@ -366,14 +396,17 @@ function clearConnectionResult(){if(!connectionPending.value){connectionState.va
 async function openManagedProject(id:string){await refreshProjects();await openProject(id)}
 async function refreshManager(){
  await refreshProjects()
- if(page.value==='research')await openProject(selectedId.value,'research')
+ if(['research','export','import'].includes(page.value)){
+  if(page.value==='import')importedCount.value=0
+  await openProject(selectedId.value,page.value)
+ }
  if(selectedId.value&&!projects.value.some(p=>p.id===selectedId.value)){selectedId.value='';current.value=null;taskList.value=[];localStorage.removeItem('bioreview-project')}
 }
-function reviewerChanged(updated:Obj){
+function projectChanged(updated:Obj){
  if(current.value?.id===updated.id)current.value=updated
  const index=projects.value.findIndex(p=>p.id===updated.id)
  if(index>=0)projects.value[index]={...projects.value[index],...updated}
- notify(lang.value==='en'?'Reviewer name saved':'用户名称已保存')
+ notify(lang.value==='en'?'Project saved':'项目资料已保存')
 }
 function providerChanged(){const values:Obj={DeepSeek:['https://api.deepseek.com','deepseek-chat'],OpenAI:['https://api.openai.com/v1','gpt-4o-mini'],'通义千问':['https://dashscope.aliyuncs.com/compatible-mode/v1','qwen-plus'],Ollama:['http://127.0.0.1:11434/v1','qwen2.5']};if(values[settings.value.provider])[settings.value.base_url,settings.value.model]=values[settings.value.provider];settings.value.api_key=''}
 async function changeMode(e:Event){
@@ -406,9 +439,13 @@ function shortcuts(e:KeyboardEvent){
 }
 watch(()=>route.query.project,async id=>{if(id&&String(id)!==selectedId.value){await openProject(String(id),page.value);if(page.value==='checks'||page.value==='export')await action(refreshChecks)}})
 watch(lang,()=>{localStorage.setItem('bioreview-language',lang.value);document.documentElement.lang=lang.value==='zh'?'zh-CN':'en'})
-watch(page,async(v,old)=>{if(v!=='workbench'){workbenchExpanded.value=false;completionOpen.value=false;searchOpen.value=false;}error.value='';if(old==='workbench'&&saveTimer){clearTimeout(saveTimer);saveTimer=undefined;await action(()=>saveReview())}if(v==='checks'||v==='export')await action(refreshChecks);if(v==='settings')await action(async()=>settings.value=await api('/settings'))})
+watch(page,async(v,old)=>{if(old==='workbench')toast.value='';if(v!=='workbench'){workbenchExpanded.value=false;completionOpen.value=false;searchOpen.value=false;}error.value='';if(old==='workbench'&&saveTimer){clearTimeout(saveTimer);saveTimer=undefined;await action(()=>saveReview())}if(v==='checks'||v==='export')await action(refreshChecks);if(v==='settings'&&!reviewerOnly.value)await action(async()=>settings.value=await api('/settings'))})
 const removeRouteGuard=router.beforeEach(async(to,from)=>{
  if(to.fullPath===from.fullPath)return
+ if(generating.value&&page.value==='import'){
+  const leave=await ask({title:'停止生成并离开？',message:'离开后将丢失当前生成进度，已发出的请求可能仍会计费。',confirmLabel:'停止并离开'})
+  if(leave===null)return false
+ }
  if(page.value==='config'&&configDirty.value){
   const decision=await ask({title:'评审配置尚未保存',message:'离开后，未保存的修改将丢失。',confirmLabel:'放弃修改'})
   if(decision===null)return false
@@ -425,7 +462,7 @@ const removeRouteGuard=router.beforeEach(async(to,from)=>{
   try{await saveReview()}catch(e:any){error.value=e.message;return false}
  }
 })
-onMounted(async()=>{loading.value=true;await action(async()=>{reviewerOnly.value=(await api('/version')).reviewer;await refreshProjects();presets.value=await api('/presets');if(selectedId.value&&projects.value.some(p=>p.id===selectedId.value)){current.value=await api('/projects/'+selectedId.value);taskList.value=await api('/projects/'+selectedId.value+'/tasks');config.value=clone(current.value!.metrics);position.value=Math.min(current.value!.position||0,Math.max(0,taskList.value.length-1));loadReview()}else selectedId.value='';if(['research','project'].includes(page.value)&&!current.value)await go('projects');if(page.value==='checks'||page.value==='export')await refreshChecks();if(page.value==='settings')settings.value=await api('/settings')});loading.value=false;window.addEventListener('keydown',shortcuts);window.addEventListener('beforeunload',beforeUnload);document.addEventListener('selectionchange',captureSelection)})
+onMounted(async()=>{loading.value=true;await action(async()=>{build.value=await api('/version');reviewerOnly.value=build.value.reviewer;await refreshProjects();presets.value=await api('/presets');if(selectedId.value&&projects.value.some(p=>p.id===selectedId.value)){current.value=await api('/projects/'+selectedId.value);taskList.value=await api('/projects/'+selectedId.value+'/tasks');config.value=clone(current.value!.metrics);position.value=Math.min(current.value!.position||0,Math.max(0,taskList.value.length-1));loadReview()}else selectedId.value='';if(!['projects','library','settings'].includes(page.value)&&!current.value)await go('projects');if(page.value==='checks'||page.value==='export')await refreshChecks();if(page.value==='settings'&&!reviewerOnly.value)settings.value=await api('/settings')});loading.value=false;window.addEventListener('keydown',shortcuts);window.addEventListener('beforeunload',beforeUnload);document.addEventListener('selectionchange',captureSelection)})
 onBeforeUnmount(()=>{window.removeEventListener('keydown',shortcuts);window.removeEventListener('beforeunload',beforeUnload);removeRouteGuard();clearTimeout(saveTimer);clearTimeout(annotationTimer);document.removeEventListener('selectionchange',captureSelection);closeDialog()})
 </script>
 
@@ -434,37 +471,105 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',shortcuts);window.remo
 
   <div class="main-shell">
    <div v-if="error" class="error-banner" role="alert"><CircleHelp :size="18"/><span>{{error}}</span><button class="icon-button" aria-label="关闭错误" @click="error=''"><X :size="16"/></button></div>
-   <HomeDashboard :reviewer-only="reviewerOnly" :class="{'workbench-expanded':page==='workbench'&&workbenchExpanded}" :save-state="page==='workbench'?saveState:''" :resume-sample="task?.sample_id" :view="page" :function-label="t(page)" :projects="projects" :current="current" :busy="busy" :language="lang" @open="openProject" @new="modal=true" @demo="startDemo" @navigate="go" @back="go(page==='library'?'projects':current?'project':'projects')" @home="go('projects')" @delete="deleteProject" @refresh="action(refreshProjects)" @language="lang=lang==='zh'?'en':'zh'" @error="error=$event" @reviewer-change="reviewerChanged" @bookmarks-change="(pid:string,links:Obj[])=>{if(current?.id===pid)current.bookmarks=links}">
+   <HomeDashboard :reviewer-only="reviewerOnly" :class="{'workbench-expanded':page==='workbench'&&workbenchExpanded}" :save-state="page==='workbench'?saveState:''" :resume-sample="task?.sample_id" :view="page" :function-label="reviewerOnly&&page==='settings'?'软件更新':t(page)"  :projects="projects" :current="current" :busy="busy" :language="lang" @open="openProject" @new="modal=true" @demo="startDemo" @navigate="go" @back="go(['library','settings'].includes(page)?'projects':current?'project':'projects')" @home="go('projects')" @delete="deleteProject" @refresh="action(refreshProjects)" @language="lang=lang==='zh'?'en':'zh'" @error="error=$event" @bookmarks-change="(pid:string,links:Obj[])=>{if(current?.id===pid)current.bookmarks=links}">
    <template #default="{workspaceDark,setTheme,manageBookmarks}">
    <div v-if="loading" class="loading-state"><LoaderCircle class="spin"/>{{t('loading')}}</div>
    <main v-else :class="['content','feature-content',{'workbench-content':page==='workbench'}]">
-    <ProjectManager v-if="page==='library'||(page==='research'&&current)" :key="page+selectedId" :project="page==='library'?null:current" :tasks="taskList" :ask="ask" @refresh="refreshManager" @open="openManagedProject" @locate="locateTask"/>
+    <template v-if="page==='library'">
+     <div class="page-heading"><h1>{{t('library')}}</h1></div>
+     <ProjectLibrary :ask="ask" :reviewer-only="reviewerOnly" @refresh="refreshManager" @open="openManagedProject"/>
+    </template>
     <template v-else-if="page==='settings'">
-     <section class="page-heading"><div><h1>{{t('settings')}}</h1><p>人工评审无需 API。密钥使用操作系统密钥库保存。</p></div></section>
-     <section class="form-panel narrow"><h2>模型 API</h2><fieldset :disabled="connectionPending" @input="clearConnectionResult" @change="clearConnectionResult"><div class="form-grid"><label>Provider<select v-model="settings.provider" @change="providerChanged"><option v-for="p in ['DeepSeek','通义千问','OpenAI','Ollama','Custom']">{{p}}</option></select></label><label>Model name<input v-model="settings.model"/></label><label class="span2">Base URL<input v-model="settings.base_url" placeholder="https://example.com/v1"/><small>填写至 /v1（如服务商要求），不包含 /chat/completions。</small></label><label class="span2">API Key<input v-model="settings.api_key" type="password" autocomplete="new-password" :placeholder="settings.has_key?'已安全保存；留空保留现有密钥':'输入 API Key'"/></label><label>Timeout (s)<input v-model.number="settings.timeout" type="number" min="1" max="300"/></label><label>Temperature<input v-model.number="settings.temperature" type="number" min="0" max="2" step="0.1"/></label></div></fieldset><div class="button-row"><button class="primary" :disabled="busy||connectionPending" @click="clearConnectionResult();action(()=>saveSettings())">{{t('save')}}</button><button class="secondary" :disabled="busy||connectionPending" @click="testConnection"><LoaderCircle v-if="connectionPending" class="spin" :size="16"/>{{connectionPending?'测试中…':'测试连接'}}</button></div><div v-if="connectionMessage" :class="['api-connection-result',{failed:connectionState==='error'}]" :role="connectionState==='error'?'alert':'status'"><CircleHelp v-if="connectionState==='error'" :size="17"/><CheckCircle2 v-else-if="connectionState==='success'" :size="17"/><LoaderCircle v-else class="spin" :size="17"/><span>{{connectionMessage}}</span></div></section>
+     <section class="page-heading"><h1>{{reviewerOnly?'软件更新':t('settings')}}</h1></section>
+     <SoftwareUpdate v-if="build.portable" :build="build" :ask="ask"/>
+     <section v-if="!reviewerOnly" class="form-panel narrow"><h2>模型 API</h2><fieldset :disabled="connectionPending" @input="clearConnectionResult" @change="clearConnectionResult"><div class="form-grid"><label>Provider<select v-model="settings.provider" @change="providerChanged"><option v-for="p in ['DeepSeek','通义千问','OpenAI','Ollama','Custom']">{{p}}</option></select></label><label>Model name<input v-model="settings.model"/></label><label class="span2">Base URL<input v-model="settings.base_url" placeholder="https://example.com/v1"/><small>填写至 /v1（如服务商要求），不包含 /chat/completions。</small></label><label class="span2">API Key<input v-model="settings.api_key" type="password" autocomplete="new-password" :placeholder="settings.has_key?'已安全保存；留空保留现有密钥':'输入 API Key'"/></label><label>Timeout (s)<input v-model.number="settings.timeout" type="number" min="1" max="300"/></label><label>Temperature<input v-model.number="settings.temperature" type="number" min="0" max="2" step="0.1"/></label></div></fieldset><div class="button-row"><button class="primary" :disabled="busy||connectionPending" @click="clearConnectionResult();action(()=>saveSettings())">{{t('save')}}</button><button class="secondary" :disabled="busy||connectionPending" @click="testConnection"><LoaderCircle v-if="connectionPending" class="spin" :size="16"/>{{connectionPending?'测试中…':'测试连接'}}</button></div><div v-if="connectionMessage" :class="['api-connection-result',{failed:connectionState==='error'}]" :role="connectionState==='error'?'alert':'status'"><CircleHelp v-if="connectionState==='error'" :size="17"/><CheckCircle2 v-else-if="connectionState==='success'" :size="17"/><LoaderCircle v-else class="spin" :size="17"/><span>{{connectionMessage}}</span></div></section>
     </template>
     <div v-else-if="!current" class="empty-state"><FolderOpen :size="38"/><h2>{{t('noProject')}}</h2><button class="primary" @click="go('projects')">{{t('projects')}}<ArrowRight :size="16"/></button></div>
     <template v-else>
-     <div v-if="!['workbench','checklist'].includes(page)" class="page-heading"><div><h1>{{t(page as keyof typeof messages.zh)}}</h1><p v-if="page!=='config'">{{current.name}} <span class="muted">· {{current.reviewer_id}} · {{current.mode==='strict'?t('strict'):current.mode==='assisted'?t('assisted'):t('independent')}}</span></p></div></div>
+     <div v-if="!['workbench','checklist'].includes(page)" class="page-heading"><h1>{{page==='research' && current.assignment?'回传评分':t(page)}}</h1></div>
+     <ProjectSettings v-if="page==='project-settings'" :key="selectedId" :project="current" :tasks="taskList" :ask="ask" :api="api" @updated="projectChanged" @open="openManagedProject"/>
+     <TeamReview v-if="page==='research'" :key="selectedId" :project="current" :tasks="taskList" :ask="ask" @refresh="refreshManager" @navigate="go"/>
+     <ReportCenter v-if="page==='export'&&!reviewerOnly" :key="selectedId" :project="current" :tasks="taskList" :ask="ask" :initial="reportOptions" :pending="pendingChecks.length" @refresh="refreshManager" @navigate="go"/>
 
 
-     <template v-if="page==='import'"><div class="button-row"><a class="secondary" href="/api/import-template/xlsx" download>下载 Excel 模板</a><a class="secondary" href="/api/import-template/csv" download>下载 CSV 模板</a></div><div v-if="importedCount" class="notice" role="status">已导入 {{importedCount}} 条任务。返回项目后可确认评审配置并开始盲评。<button class="secondary" @click="go('project')">返回项目继续</button></div>
-      <div v-if="current.locked" class="notice"><ShieldCheck :size="18"/>评审已开始，材料与量表已锁定。请新建项目以导入其他材料。</div>
-      <template v-else><label class="upload-zone" :class="{dragging:dragOver}" @dragover.prevent="dragOver=true" @dragleave.prevent="dragOver=false" @drop.prevent="!generating&&dropFile($event)"><Upload :size="32"/><strong>选择你的盲评材料</strong><span>Excel、CSV、JSON、JSONL 或 Markdown · 最大 20 MB</span><input type="file" accept=".xlsx,.csv,.json,.jsonl,.md" @change="uploadFile" :disabled="busy||generating"/><small>文件保存在本地，原始医学文本保持不变。</small></label>
-      <div v-if="preview" class="form-panel"><div class="section-heading"><h2>{{importName}}</h2><span>{{preview.count}} 条原始记录</span></div><ImportTools :key="preview.token" :pid="selectedId" :preview="preview" :field="mapping.question" :api="api" @running="generating=$event" @clean="preview=$event;importName='redacted.json'" @generated="generated"/><div v-if="preview.identity_fields.length"  class="notice warning">检测到可能的模型身份字段：{{preview.identity_fields.join('、')}}。这些字段不会在正常盲评任务接口中返回；原文如含模型自述身份，需由研究人员重新匿名化。</div><p class="muted">回答编号自动匿名化。请提前检查样本编号、问题和正文中是否包含身份信息。</p><h3>字段映射</h3><div class="mapping-grid"><label v-for="key in ['sample_id','question','response_id',...optionalFields]">{{fieldLabels[key]}}<span v-if="key==='question'"> *</span><select :disabled="generating" v-model="mapping[key]"><option value="">不导入 / 未提供</option><option v-for="f in preview.fields" :value="f">{{f}}</option></select></label></div><h3>待评价回答字段 *</h3><div class="checkbox-row"><label v-for="f in preview.fields"><input v-model="answerFields" type="checkbox" :value="f"/>{{f}}</label></div><div class="check-stack"><label><input v-model="pairwise" type="checkbox"/>将 2–8 个回答字段两两组成 A/B 比较任务；否则转换为独立回答任务</label><label v-if="pairwise"><input v-model="balanceAB" type="checkbox"/>随机交换 A/B 位置，同批次两种顺序数量相差不超过 1 条</label><label v-if="!mapping.sample_id"><input v-model="generateIds" type="checkbox"/>原文件没有样本编号，我确认生成并保存稳定的唯一编号</label><label><input v-model="randomize" type="checkbox"/>随机化任务展示顺序和各题的多列回答编号（默认保留原顺序，导出保存映射）</label></div><h3>{{t('preview')}} · 前 5 条</h3><div class="table-scroll"><table><thead><tr><th v-for="f in preview.fields">{{f}}</th></tr></thead><tbody><tr v-for="r in preview.rows"><td v-for="f in preview.fields">{{r[f]}}</td></tr></tbody></table></div><div v-if="importErrors.length" class="notice warning"><div><strong>本批未导入 · {{importErrors.length}} 处问题</strong><ol style="max-height:180px;overflow:auto"><li v-for="problem in importErrors">{{problem}}</li></ol><button class="secondary" @click="downloadErrors">下载问题清单</button></div></div><button class="primary" :disabled="busy||generating" @click="doImport">{{t('importSubmit')}}<ArrowRight :size="16"/></button></div></template>
-      <section class="form-panel"><h2>附加参考材料</h2><p class="muted">项目图片可在工作台内查看。附件不参与自动脱敏，请先清除图片和文件属性中的身份信息。</p><label v-if="!current.assignment&&!current.revealed_at" class="file-button secondary"><Plus :size="16"/>添加附件<input type="file" accept=".pdf,.docx,.md,.jpg,.jpeg,.png,.webp" @change="uploadAttachment"/></label><div v-for="a in current.attachments" class="attachment-row"><FileText :size="17"/><a :href="`/api/projects/${selectedId}/attachments/${a.file}`" target="_blank" rel="noopener">{{a.name}}</a></div></section>
+     <template v-if="page==='import'&&!current.assignment">
+      <div v-if="importedCount&&!current.locked" class="notice import-success" role="status">
+       <CheckCircle2 :size="18"/>已导入 {{importedCount}} 条任务
+       <button class="primary" @click="go('config')">下一步 · 确认评审量表</button>
+       <button class="secondary" @click="go('workbench')">直接开始盲评</button>
+      </div>
+      <template v-if="!current.locked">
+       <div class="import-actions">
+        <nav class="flow-switch" aria-label="材料来源">
+         <button :disabled="generating||busy" :aria-pressed="importMode==='table'" @click="setImportMode('table')">上传已有问答表</button>
+         <button :disabled="generating||busy" :aria-pressed="importMode==='generate'" @click="setImportMode('generate')">只有题库 · 生成回答</button>
+        </nav>
+        <div v-if="importMode==='table'" class="button-row"><a class="text-button" href="/api/import-template/xlsx" download>Excel 模板</a><a class="text-button" href="/api/import-template/csv" download>CSV 模板</a></div>
+       </div>
+       <label class="upload-zone" :class="{dragging:dragOver,compact:preview||importedCount}" @dragover.prevent="dragOver=true" @dragleave.prevent="dragOver=false" @drop.prevent="!generating&&!busy&&dropFile($event)">
+        <Upload :size="24"/><strong>{{preview?'重新选择文件':importMode==='table'?'选择或拖入问答表':'选择或拖入题库'}}</strong>
+        <span v-if="!preview">Excel、CSV、JSON、JSONL 或 Markdown · 最大 20 MB</span>
+        <input type="file" accept=".xlsx,.csv,.json,.jsonl,.md" @change="uploadFile" @click="($event.target as HTMLInputElement).value=''" :disabled="busy||generating"/>
+       </label>
+       <div v-if="preview" class="form-panel import-panel">
+        <div class="section-heading"><h2>{{importName}}</h2><span>{{preview.count}} 行</span></div>
+        <div class="import-main">
+         <label>医学问题列 *<select v-model="mapping.question" :disabled="generating"><option value="">选择问题列</option><option v-for="f in preview.fields" :value="f">{{f}}</option></select></label>
+         <label v-if="importMode==='table'">评审方式<select v-model="pairwise"><option :value="false">单回答评分</option><option :value="true">A/B 比较</option></select></label>
+        </div>
+        <template v-if="importMode==='table'">
+         <h3>待评价回答列 * <small v-if="pairwise">选择 2–8 列，两两比较</small></h3>
+         <div class="checkbox-row answer-fields"><label v-for="f in answerCandidates" :key="f"><input type="checkbox" :value="f" v-model="answerFields"/>{{f}}</label></div>
+         <p v-if="!answerCandidates.length" class="muted">没有可用的回答列。可在辅助字段中取消对应映射，或切换到题库生成回答。</p>
+         <details class="flow-details"><summary>可选辅助字段 · 已识别 {{detected}} 项 {{!mapping.sample_id?' · 自动生成样本编号':''}}</summary>
+          <div class="mapping-grid"><label v-for="key in extraKeys" :key="key">{{fieldLabels[key]}}<select v-model="mapping[key]"><option value="">{{key==='sample_id'?'自动生成':'忽略'}}</option><option v-for="f in preview.fields" :value="f">{{f}}</option></select></label></div>
+         </details>
+         <div class="checkbox-row"><label v-if="pairwise"><input v-model="balanceAB" type="checkbox"/>平衡 A/B 左右位置</label><label><input v-model="randomize" type="checkbox"/>随机排列任务和回答</label></div>
+        </template>
+        <ImportTools :key="preview.token" :generate-mode="importMode==='generate'" :pid="selectedId" :preview="preview" :field="mapping.question" :api="api" @running="generating=$event" @clean="preview=$event;importName='redacted.json'" @generated="generated"/>
+        <details class="flow-details"><summary>预览前 {{Math.min(5,preview.count)}} 行</summary>
+         <div class="table-scroll"><table><thead><tr><th v-for="f in preview.fields">{{f}}</th></tr></thead><tbody><tr v-for="r in preview.rows"><td v-for="f in preview.fields">{{r[f]}}</td></tr></tbody></table></div>
+        </details>
+        <template v-if="importMode==='table'">
+         <div v-if="importErrors.length" class="notice warning"><div><strong>导入未完成 · {{importErrors.length}} 处问题</strong><ol style="max-height:180px;overflow:auto"><li v-for="problem in importErrors">{{problem}}</li></ol><button class="secondary" @click="downloadErrors">下载问题清单</button></div></div>
+         <button class="primary" :disabled="busy||generating||!mapping.question||!answerFields.length||answerFields.includes(mapping.question)||(pairwise&&(answerFields.length<2||answerFields.length>8))" @click="doImport">{{t('importSubmit')}}<ArrowRight :size="16"/></button>
+        </template>
+       </div>
+      </template>
+      <MaterialHistory v-if="taskList.length" :key="selectedId" :project="current" :tasks="taskList" :ask="ask" @locate="locateTask" @refresh="refreshManager"/>
+      <section class="form-panel"><h2>附加参考材料</h2><p class="muted">附件不会自动脱敏，上传前请移除身份信息。</p><label v-if="!current.assignment&&!current.revealed_at" class="file-button secondary"><Plus :size="16"/>添加附件<input type="file" accept=".pdf,.docx,.md,.jpg,.jpeg,.png,.webp" @change="uploadAttachment"/></label><div v-for="a in current.attachments" class="attachment-row"><FileText :size="17"/><a :href="`/api/projects/${selectedId}/attachments/${a.file}`" target="_blank" rel="noopener">{{a.name}}</a></div></section>
      </template>
 
      <template v-if="page==='config'">
-      <section class="form-panel"><h2>评价独立性与 AI 辅助</h2><label>项目评价模式<select :disabled="!!current.assignment||!!current.revealed_at" :value="current.mode" @change="changeMode"><option value="strict">严格独立盲评（默认，不发送材料）</option><option value="assisted">AI 辅助评审（需研究方案允许）</option><option value="independent">人机独立评价（医生提交后锁定原始评分）</option></select></label><p class="muted" style="margin-top:12px;margin-bottom:0">AI 仅在工作台中明确授权并点击运行后调用；结果独立保存，不会覆盖医生评分。API 可在软件设置中配置。</p></section>
-      <StudyOptions :key="current.id" :project="current" :api="api" :defaults="defaultErrorTypes" @update="updateStudy"/><fieldset :disabled="current.locked" class="config-fieldset"><div class="config-toolbar"><label>{{t('template')}}<select v-model="templateChoice"><option value="clinical">临床医学问答</option><option value="evidence">医学文献与证据评价</option><option value="advice">临床诊疗建议</option><option v-for="(_,n) in presets.custom_templates" :value="n">{{n}}</option></select></label><button class="secondary" @click="useTemplate">应用模板</button><button class="text-button" @click="saveTemplate">保存为我的模板</button><span class="grow"></span><button class="primary" :disabled="busy" @click="saveConfig">{{t('save')}}{{configDirty?' *':''}}</button></div>
+<fieldset :disabled="current.locked" class="config-fieldset">
+       <div class="section-heading scale-heading"><h2>当前量表 · {{config.length}} 项</h2>
+        <button v-if="!current.locked" class="secondary" :disabled="busy||!configDirty" @click="saveConfig()">保存修改</button></div>
+       <details v-if="!current.locked" class="flow-details"><summary>更换模板与添加内置指标</summary>
+       <div class="config-toolbar"><label>{{t('template')}}<select v-model="templateChoice"><option value="clinical">临床医学问答</option><option value="evidence">医学文献与证据评价</option><option value="advice">临床诊疗建议</option><option v-for="(_,n) in presets.custom_templates" :value="n">{{n}}</option></select></label><button class="secondary" @click="useTemplate">应用模板</button><button class="text-button" @click="saveTemplate">保存为我的模板</button></div>
       <div class="metric-library"><strong>内置指标库</strong><button v-for="m in presets.metrics" :class="{chosen:config.some(c=>c.id===m.id)}" @click="config.some(c=>c.id===m.id)?config=config.filter(c=>c.id!==m.id):config.push(clone(m))"><Check v-if="config.some(c=>c.id===m.id)" :size="12"/><Plus v-else :size="12"/>{{m.name}}</button></div>
-      <section v-for="(m,i) in config" :key="m.id" class="metric-editor"><div class="metric-title-row"><span class="metric-index">{{String(i+1).padStart(2,'0')}}</span><input v-model="m.name" :aria-label="'指标名称 '+(i+1)"/><span class="metric-en">{{m.name_en}}</span><button class="icon-button" aria-label="上移指标" :disabled="i===0" @click="reorder(i,-1)"><ArrowUp :size="15"/></button><button class="icon-button" aria-label="下移指标" :disabled="i===config.length-1" @click="reorder(i,1)"><ArrowDown :size="15"/></button><button class="icon-button danger-text" aria-label="删除指标" @click="config.splice(i,1)"><Trash2 :size="16"/></button></div><label class="definition-input">定义<textarea v-model="m.definition" rows="2"/></label><div class="form-grid"><label>评分类型<select v-model="m.scheme.kind" @change="changeScheme(m)"><option value="level">等级评分（3 / 4 / 5 / 7 级）</option><option value="binary">是 / 否判断</option><option value="category">多类别判断</option><option value="numeric">数值评分</option><option value="ab">A/B 偏好</option><option value="rubric">条目式 Rubric（多选满足项）</option><option value="multi">多选错误分类</option><option value="custom">自定义选项</option></select></label><label>分数方向<select v-model="m.scheme.direction"><option value="higher">越高越好</option><option value="lower">越低越好</option><option value="neutral">类别无方向</option></select></label></div><div v-if="m.scheme.kind==='level'" class="button-row"><span>快捷设置：</span><button v-for="n in [3,4,5,7]" class="secondary" @click="m.scheme=newScheme('level',n)">{{n}} 级</button></div><div v-if="m.scheme.kind==='numeric'" class="form-grid three"><label>最小值<input v-model.number="m.scheme.min" type="number"/></label><label>最大值<input v-model.number="m.scheme.max" type="number"/></label><label>步长<input v-model.number="m.scheme.step" type="number" min="0.001" step="any"/></label></div><details v-else class="scheme-options"><summary>编辑评分选项、含义与权重 · {{m.scheme.options.length}} 项</summary><div v-for="(o,j) in m.scheme.options" class="option-editor"><input v-model="o.label" aria-label="选项显示名称" placeholder="显示名称"/><input v-model="o.value" aria-label="选项实际值" placeholder="实际值"/><input v-model="o.description" aria-label="选项含义" placeholder="详细含义"/><input v-if="m.scheme.kind==='rubric'" v-model.number="o.weight" type="number" aria-label="条目权重" placeholder="权重"/><label><input v-model="o.reason_required" type="checkbox"/>必填理由</label><button class="icon-button" aria-label="删除选项" @click="m.scheme.options.splice(j,1)"><X :size="14"/></button></div><button class="text-button" @click="m.scheme.options.push({label:'新选项',value:'option_'+Date.now(),description:'',weight:1})"><Plus :size="14"/>添加选项</button></details><div class="checkbox-row"><label><input v-model="m.required" type="checkbox"/>必填</label><label><input v-model="m.reason_required" type="checkbox"/>总是填写理由</label><label><input v-model="m.low_reason" type="checkbox"/>低分 / 风险判断需理由</label><label><input v-model="m.scheme.allow_na" type="checkbox"/>允许不适用</label><label><input v-model="m.scheme.allow_unknown" type="checkbox"/>允许无法判断</label></div></section>
-      <button class="add-metric" @click="addMetric"><Plus :size="18"/>{{t('addMetric')}}</button><div class="config-save-bar"><span>{{configDirty?'有未保存的配置':'配置已保存'}}</span><button class="primary" :disabled="busy||current.locked||!configDirty" @click="saveConfig">保存评审配置</button></div></fieldset>
+       </details>
+       <div class="scale-list">
+      <details v-for="(m,i) in config" :key="m.id" class="scale-item">
+        <summary><span class="scale-number">{{String(i+1).padStart(2,'0')}}</span><strong>{{m.name||'未命名指标'}}</strong>
+         <span>{{schemeSummary(m.scheme)}}</span><span>{{m.required?'必填':'选填'}}</span>
+         <span>{{m.reason_required?'需理由':m.low_reason?'低分或风险需理由':''}}</span><span class="scale-toggle">{{current.locked?'查看':'编辑'}}</span></summary>
+        <div class="metric-editor"><div class="metric-title-row"><span class="metric-index">{{String(i+1).padStart(2,'0')}}</span><input v-model="m.name" :aria-label="'指标名称 '+(i+1)"/><span class="metric-en">{{m.name_en}}</span><button class="icon-button" aria-label="上移指标" :disabled="i===0" @click="reorder(i,-1)"><ArrowUp :size="15"/></button><button class="icon-button" aria-label="下移指标" :disabled="i===config.length-1" @click="reorder(i,1)"><ArrowDown :size="15"/></button><button class="icon-button danger-text" aria-label="删除指标" @click="config.splice(i,1)"><Trash2 :size="16"/></button></div><label class="definition-input">定义<textarea v-model="m.definition" rows="2"/></label><div class="form-grid"><label>评分类型<select v-model="m.scheme.kind" @change="changeScheme(m)"><option value="level">等级评分（3 / 4 / 5 / 7 级）</option><option value="binary">是 / 否判断</option><option value="category">多类别判断</option><option value="numeric">数值评分</option><option value="ab">A/B 偏好</option><option value="rubric">条目式 Rubric（多选满足项）</option><option value="multi">多选错误分类</option><option value="custom">自定义选项</option></select></label><label>分数方向<select v-model="m.scheme.direction"><option value="higher">越高越好</option><option value="lower">越低越好</option><option value="neutral">类别无方向</option></select></label></div><div v-if="m.scheme.kind==='level'" class="button-row"><span>快捷设置：</span><button v-for="n in [3,4,5,7]" class="secondary" @click="m.scheme=newScheme('level',n)">{{n}} 级</button></div><div v-if="m.scheme.kind==='numeric'" class="form-grid three"><label>最小值<input v-model.number="m.scheme.min" type="number"/></label><label>最大值<input v-model.number="m.scheme.max" type="number"/></label><label>步长<input v-model.number="m.scheme.step" type="number" min="0.001" step="any"/></label></div><details v-else class="scheme-options"><summary>编辑评分选项、含义与权重 · {{m.scheme.options.length}} 项</summary><div v-for="(o,j) in m.scheme.options" class="option-editor"><input v-model="o.label" aria-label="选项显示名称" placeholder="显示名称"/><input v-model="o.value" aria-label="选项实际值" placeholder="实际值"/><input v-model="o.description" aria-label="选项含义" placeholder="详细含义"/><input v-if="m.scheme.kind==='rubric'" v-model.number="o.weight" type="number" aria-label="条目权重" placeholder="权重"/><label><input v-model="o.reason_required" type="checkbox"/>必填理由</label><button class="icon-button" aria-label="删除选项" @click="m.scheme.options.splice(j,1)"><X :size="14"/></button></div><button class="text-button" @click="m.scheme.options.push({label:'新选项',value:'option_'+Date.now(),description:'',weight:1})"><Plus :size="14"/>添加选项</button></details><div class="checkbox-row"><label><input v-model="m.required" type="checkbox"/>必填</label><label><input v-model="m.reason_required" type="checkbox"/>总是填写理由</label><label><input v-model="m.low_reason" type="checkbox"/>低分 / 风险判断需理由</label><label><input v-model="m.scheme.allow_na" type="checkbox"/>允许不适用</label><label><input v-model="m.scheme.allow_unknown" type="checkbox"/>允许无法判断</label></div></div></details>
+       </div>
+       <button v-if="!current.locked" class="add-metric" @click="addMetric"><Plus :size="18"/>添加自定义指标</button>
+      </fieldset>
+      <details class="form-panel flow-details"><summary>评价模式 · {{current.mode==='strict'?'严格独立盲评':current.mode==='assisted'?'AI 辅助评审':'人机独立评价'}}</summary><label>项目评价模式<select :disabled="!!current.assignment||!!current.revealed_at" :value="current.mode" @change="changeMode"><option value="strict">严格独立盲评（默认，不发送材料）</option><option value="assisted">AI 辅助评审（需研究方案允许）</option><option value="independent">人机独立评价（医生提交后锁定原始评分）</option></select></label><p v-if="current.mode!=='strict'" class="muted" style="margin-top:12px;margin-bottom:0">结果独立保存，不覆盖人工评分。</p></details>
+      <details class="form-panel flow-details"><summary>项目阅读与标注</summary>
+       <StudyOptions :key="current.id" :project="current" :api="api" :defaults="defaultErrorTypes" @update="updateStudy"/>
+      </details>
+      <div class="config-save-bar">
+       <span>{{configDirty?'有未保存的修改':current.locked?'已锁定评分规则':''}}</span>
+       <button class="primary" v-if="!taskList.length" :disabled="busy" @click="configDirty?saveConfig(true):go('import')">{{configDirty?'保存并导入材料':'前往导入材料'}}</button>
+       <button class="primary" v-else :disabled="busy" @click="current.locked?go('workbench'):saveConfig(true)">{{current.locked?'进入工作台':'确认量表并开始盲评'}}<ArrowRight :size="16"/></button>
+      </div>
      </template>
 
      <template v-if="page==='workbench'">
-      <div v-if="!task||filteredPosition<0" class="empty-state"><BookOpen :size="38"/><h2>{{taskList.length?'该筛选下暂无任务':'尚未导入材料'}}</h2><button v-if="taskList.length" class="primary" @click="filter='all';changeFilter()">查看全部任务</button><button v-else class="primary" @click="go('project')">返回项目导入材料</button></div>
+      <div v-if="!task||filteredPosition<0" class="empty-state"><BookOpen :size="38"/><h2>{{taskList.length?'该筛选下暂无任务':'尚未导入材料'}}</h2><button v-if="taskList.length" class="primary" @click="filter='all';changeFilter()">查看全部任务</button><button v-else class="primary" @click="go('import')">前往导入材料</button></div>
       <template v-else><div class="task-toolbar"><div class="task-position"><button class="icon-button" :disabled="previousIndex<0||busy||recheck" :title="t('back')" @click="moveTo(previousIndex)"><ChevronLeft :size="18"/></button><select :value="position" :disabled="busy||recheck" aria-label="当前任务" @change="moveTo(Number(($event.target as HTMLSelectElement).value))"><option v-for="item in filteredTasks" :value="item.index">{{item.sample_id}} / {{item.response_id}}</option></select><button class="icon-button" :disabled="nextIndex<0||busy||recheck" :title="t('next')" @click="moveTo(nextIndex)"><ChevronRight :size="18"/></button><span>筛选 {{filteredPosition+1}} / {{filteredTasks.length}} · 总完成 {{doneCount}} / {{taskList.length}}</span></div><select v-model="filter" :disabled="busy||recheck" aria-label="任务筛选" @change="changeFilter"><option value="all">全部任务</option><option value="unreviewed">{{t('unreviewed')}}</option><option value="completed">{{t('completed')}}</option><option value="flagged">{{t('pending')}}</option></select><span class="grow"></span><label class="compact-check"><input v-model="review.flag" type="checkbox" :disabled="busy||!canEditReview"/><Flag :size="14"/>{{t('flag')}}</label><button class="text-button workbench-expand-button" :aria-pressed="workbenchExpanded" :aria-label="workbenchExpanded?'退出全屏':'全屏工作台'" :title="workbenchExpanded?'退出全屏（Esc）':'工作台铺满浏览器窗口'" @click="workbenchExpanded=!workbenchExpanded"><Minimize2 v-if="workbenchExpanded" :size="17"/><Maximize2 v-else :size="17"/><span>{{workbenchExpanded?'退出全屏':'全屏'}}</span></button><div v-if="workbenchExpanded" class="fullscreen-controls">
        <button class="icon-button" aria-label="管理书签" title="管理书签" @click="manageBookmarks()"><BookOpen :size="17"/></button>
        <button class="icon-button" :aria-label="workspaceDark?'切换明亮工作区':'切换暗色工作区'" :title="workspaceDark?'切换明亮工作区':'切换暗色工作区'" @click="setTheme(workspaceDark?'light':'dark')"><Sun v-if="workspaceDark" :size="17"/><Moon v-else :size="17"/></button>
@@ -527,13 +632,9 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',shortcuts);window.remo
       </div><div class="workbench-bottom"><button class="text-button" v-if="rest" @click="rest=false;sessionSeconds=0">已连续评审 45 分钟，建议休息 · 知道了</button><span v-else title="前台评审时间，随评分保存">本题 {{duration}}{{estimate}}</span><span>{{current.reviewer_id}} · {{task.sample_id}} / {{task.response_id}}</span><button class="text-button" :disabled="busy||recheck||nextIndex<0" @click="moveTo(nextIndex)">{{t('skip')}}<ChevronRight :size="13"/></button></div></template>
      </template>
 
-     <ReviewChecklist v-if="page==='checklist'" :key="selectedId" :project-id="selectedId" @locate="locateTask"/>
+     <ReviewChecklist v-if="page==='checklist'" :key="selectedId" :project-id="selectedId" :reviewer-only="reviewerOnly" @report="showReport" @import="go('import')" @locate="locateTask"/>
      <template v-if="page==='checks'">
-      <div class="section-heading"><h2>{{pendingChecks.length}} 条任务需要检查</h2><button class="secondary" :disabled="busy" @click="action(refreshChecks)">刷新检查</button></div><p class="muted">检查缺失评分、必填理由、疑难标记、人机分歧及严重风险。复核评价单独保存，原始评分保持可追溯。</p><div v-if="!pendingChecks.length" class="empty-state"><CheckCircle2 :size="36"/><h2>{{taskList.length?'结构检查通过':'尚未导入任务'}}</h2></div><div v-for="r in pendingChecks" class="check-row"><div><strong>{{r.sample_id}} / {{r.response_id}}</strong><p>{{r.question}}</p><p v-if="r.flag_reason">复核原因 · {{r.flag_reason}}</p><span v-for="issue in r.issues" class="issue-label">{{issue}}</span></div><button class="secondary" :disabled="busy" @click="locateTask(r.id)">进入工作台<ArrowRight :size="15"/></button></div>
-     </template>
-     <template v-if="page==='export'">
-      <div class="button-row"><label>主评分列<select v-model="exportBasis"><option value="latest">最新人工评价（复核优先）</option><option value="original">原始人工评价</option></select></label><span class="muted">CSV 保留各轮评分，selected 标明选中轮次。多人结果在项目管理与协作中导出。</span></div>
-      <div :class="['notice',pendingChecks.length?'warning':'']"><ClipboardCheck :size="18"/>{{pendingChecks.length?`${pendingChecks.length} 条任务存在未完成或待检查项。`:'当前任务的必要结构检查已通过。'}}{{t('exportHint')}}</div><div class="export-list"><button @click="download('xlsx')" :disabled="busy"><FileText :size="26"/><div><strong>Excel 工作簿</strong><p>评审结果、量表、错误标注、待复核、AI 记录与完成情况</p></div><span>.xlsx</span><Download :size="19"/></button><button @click="download('csv')" :disabled="busy"><Database :size="26"/><div><strong>CSV 评分长表</strong><p>样本 × 回答 × 指标，适合 Python / R 统计分析</p></div><span>.csv</span><Download :size="19"/></button><button @click="download('jsonl')" :disabled="busy"><FileText :size="26"/><div><strong>JSON Lines 完整记录</strong><p>原始评价、复核意见、AI 评分及错误标注</p></div><span>.jsonl</span><Download :size="19"/></button><button @click="download('zip')" :disabled="busy"><FolderOpen :size="26"/><div><strong>科研结果包</strong><p>全部导出文件、量表配置、审计日志及 HTML 报告</p></div><span>.zip</span><Download :size="19"/></button></div><label v-if="current.revealed_at" class="compact-check"><input v-model="includeRaw" type="checkbox"/>完整项目 ZIP 包含原始导入文件</label><p class="muted">揭盲后可导出模型对应关系和原件。迁移项目请使用「项目管理与协作」中的备份功能。</p>
+      <div class="section-heading"><h2>{{pendingChecks.length}} 条任务需要检查</h2><button class="secondary" :disabled="busy" @click="action(refreshChecks)">刷新检查</button></div><div v-if="!pendingChecks.length" class="empty-state"><CheckCircle2 :size="36"/><h2>{{taskList.length?'结构检查通过':'尚未导入任务'}}</h2><button v-if="!taskList.length&&!current.assignment" class="secondary" @click="go('import')">前往导入材料</button><button v-else-if="taskList.length" class="secondary" @click="go(current.assignment?'research':'export')">{{current.assignment?'回传评分':'报告与成果导出'}}</button></div><div v-for="r in pendingChecks" class="check-row"><div><strong>{{r.sample_id}} / {{r.response_id}}</strong><p>{{r.question}}</p><p v-if="r.flag_reason">复核原因 · {{r.flag_reason}}</p><span v-for="issue in r.issues" class="issue-label">{{issue}}</span></div><button class="secondary" :disabled="busy" @click="locateTask(r.id)">进入工作台<ArrowRight :size="15"/></button></div>
      </template>
     </template>
    </main>
@@ -541,10 +642,13 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',shortcuts);window.remo
    </HomeDashboard>
   </div>
   <Transition name="toast"><div v-if="toast" class="toast-message" role="status"><CheckCircle2 :size="17"/>{{toast}}</div></Transition>
-  <div v-if="modal" class="modal-backdrop" @click.self="modal=false"><form class="modal" role="dialog" aria-modal="true" :aria-label="t('newProject')" @submit.prevent="createProject"><div class="section-heading"><h2>{{t('newProject')}}</h2><button type="button" class="icon-button" :aria-label="t('cancel')" @click="modal=false"><X :size="20"/></button></div><p class="muted">每个项目独立保存材料、量表与评审记录。</p><label>{{t('name')}} *<input v-model="newForm.name" required maxlength="200" autofocus placeholder="例如：临床问答质量评价"/></label><label>{{t('description')}}<textarea v-model="newForm.description" rows="3" placeholder="记录研究目的与评审说明…"/></label><label>{{t('reviewer')}}<input v-model="newForm.reviewer_id" required/></label><label>{{t('template')}}<select v-model="newForm.template"><option value="clinical">临床医学问答</option><option value="evidence">医学文献与证据评价</option><option value="advice">临床诊疗建议</option></select></label><div class="modal-footer"><button class="secondary" type="button" @click="modal=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!newForm.name.trim()">{{t('create')}}<ArrowRight :size="16"/></button></div></form></div>
+  <div v-if="modal" class="modal-backdrop" @click.self="modal=false"><form class="modal" role="dialog" aria-modal="true" :aria-label="t('newProject')" @submit.prevent="createProject"><div class="section-heading"><h2>{{t('newProject')}}</h2><button type="button" class="icon-button" :aria-label="t('cancel')" @click="modal=false"><X :size="20"/></button></div><label>{{t('name')}} *<input v-model="newForm.name" required maxlength="200" autofocus placeholder="例如：临床问答质量评价"/></label><label>{{t('description')}}<textarea v-model="newForm.description" rows="3" placeholder="记录研究目的与评审说明…"/></label><label>{{t('reviewer')}}<input v-model="newForm.reviewer_id" maxlength="80" required/></label><label>{{t('template')}}<select v-model="newForm.template"><option value="clinical">临床医学问答</option><option value="evidence">医学文献与证据评价</option><option value="advice">临床诊疗建议</option></select></label><div class="modal-footer"><button class="secondary" type="button" @click="modal=false">{{t('cancel')}}</button><button class="primary" :disabled="busy||!newForm.name.trim()||!newForm.reviewer_id.trim()">{{t('create')}}<ArrowRight :size="16"/></button></div>
+    <div class="demo-choices"><span>加载虚构示例</span>
+     <button type="button" v-for="[kind,label] in [['clinical','临床问答'],['evidence','文献证据'],['pairwise','A/B 对比']]" class="text-button" :disabled="busy" @click="startDemo(kind)">{{label}}</button>
+    </div></form></div>
   <aside v-if="completionOpen" class="notice completion-summary" aria-label="完成摘要">
    <CheckCircle2 :size="24"/><div><div role="status"><h2>全部任务已完成</h2><p>{{doneCount}} / {{taskList.length}} 条评价已保存。</p></div>
-   <div class="completion-actions"><button class="primary" @click="completionOpen=false;go('project')">返回项目查看结果</button><button class="secondary" @click="completionOpen=false">继续查看评价</button></div></div>
+   <div class="completion-actions"><button class="primary" @click="completionOpen=false;go(current?.assignment?'research':'export')">{{current?.assignment?'回传评分':'报告与成果导出'}}</button><button class="secondary" @click="completionOpen=false">继续查看评价</button></div></div>
    <button class="icon-button completion-close" aria-label="关闭完成摘要" @click="completionOpen=false"><X :size="19"/></button>
   </aside>
   <div v-if="dialog" class="modal-backdrop" @click.self="closeDialog()">

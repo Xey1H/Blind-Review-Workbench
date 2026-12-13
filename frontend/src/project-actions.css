@@ -1,0 +1,27 @@
+.project-manager{max-width:100%;margin:auto;overflow-wrap:anywhere}
+nav,.manager-actions,.manager-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+nav{border-bottom:1px solid var(--border);margin-bottom:22px;gap:8px}
+nav button{padding:12px 16px;color:var(--muted);border-bottom:2px solid transparent}
+nav button[aria-pressed=true]{color:var(--accent);border-color:currentColor;font-weight:700}
+fieldset{min-width:0;padding:0;margin:0;border:0}
+section p{line-height:1.8;color:var(--muted);margin:10px 0 18px}
+.manager-actions{margin:14px 0}
+.manager-actions :is(input,select){width:auto;max-width:100%}
+.manager-row,.decision{border-top:1px solid var(--border);padding:15px 0}
+.manager-row>span{flex:1 1 160px;color:var(--muted)}
+.project-manager .file-select{display:inline-flex;flex-direction:row;align-items:center;gap:8px;position:relative;padding:11px 16px;border:1px solid var(--border);border-radius:5px;color:var(--accent);cursor:pointer}
+.file-select input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.file-select:focus-within{outline:2px solid var(--accent)}
+.table-scroll{max-height:55vh;overflow:auto}
+table{width:100%}
+.decision>div{line-height:1.9}
+@media(max-width:650px){nav button{padding:10px 6px}.manager-actions :is(input,select){width:100%}}
+
+.manager-actions input[type=checkbox]{width:16px}
+.project-manager details summary{cursor:pointer;line-height:1.7}
+.project-manager .info{font-size:13px;color:var(--muted);margin:10px 0}
+.project-manager .section-heading{flex-wrap:wrap;gap:10px}
+.project-manager nav{gap:4px}
+.project-manager nav button{padding:11px 15px}
+.project-manager .manager-actions label{min-width:0}
+.project-manager .manager-actions input[type=password]{flex:1 1 230px}

@@ -40,8 +40,7 @@ async function save(kind:string){
 }
 </script>
 <template>
-<section class="form-panel">
- <h2>项目阅读与标注</h2>
+<section>
  <details><summary>医学术语对照表</summary>
   <p>每行一个英文术语和中文释义，用制表符或逗号分隔。匹配的词条在工作台中显示，译文保持原样。</p>
   <input type="file" accept=".tsv,.txt,.csv" @change="load"/>

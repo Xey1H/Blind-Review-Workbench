@@ -89,8 +89,15 @@ def public_project(p):
 @app.get('/api/projects')
 def list_projects():
     with conn() as db: ps=[json.loads(r['body']) for r in db.execute("SELECT body FROM projects WHERE json_extract(body, '$.deleted_at') IS NULL")]
+    with conn() as db:
+        counts={pid:(issued,received) for pid,issued,received in db.execute(
+            'SELECT project_id,count(*),count(result) FROM packages GROUP BY project_id')}
     for p in ps:
+        p['issued'],p['received']=counts.get(p['id'],(0,0))
         p.update(project(p['id'])); ts=tasks(p['id']); p['total']=len(ts); p['completed']=sum(t.get('review',{}).get('status')=='completed' for t in ts); p['flagged']=sum(pending(t) for t in ts)
+        p['started']=any(t.get('review') for t in ts)
+        if not p.get('demo') and p.get('description')=='虚构演示材料，仅用于软件体验，不用于临床决策。' and any(t['sample_id'].startswith('DEMO-') for t in ts):
+            p['demo']=True
     return sorted(map(public_project,ps),key=lambda p:p['updated_at'],reverse=True)
 class ProjectIn(BaseModel):
     name:str=Field(min_length=1,max_length=200)
@@ -100,6 +107,9 @@ class ProjectIn(BaseModel):
     mode:str='strict'
 @app.post('/api/projects')
 def create_project(body:ProjectIn):
+    body.name=body.name.strip()
+    body.reviewer_id=body.reviewer_id.strip()
+    if not body.name or not body.reviewer_id: raise HTTPException(422,'项目名称与评审者编号不能为空')
     p={**body.model_dump(),'id':uid(),'reviewer_key':uid(),'created_at':now(),'metrics':metrics_for(body.template),'version':1,'locked':False,'position':0,'mode':'strict','attachments':[],'bookmarks':default_bookmarks(),'bookmarks_version':BOOKMARKS_VERSION}
     save_project(p); audit(p['id'],'create'); return p
 @app.get('/api/projects/{pid}')
@@ -114,6 +124,12 @@ def patch_project(pid:str,body:dict):
         glossary=body['glossary']
         if not isinstance(glossary,dict) or len(glossary)>500 or not all(isinstance(v,str) and 0<len(k)<=100 and 0<len(v)<=200 for k,v in glossary.items()):
             raise HTTPException(422,'术语表格式无效或超过 500 条')
+    if 'name' in body:
+        if not isinstance(body['name'],str) or not 1<=len(body['name'].strip())<=200:
+            raise HTTPException(422,'请填写 1–200 字的项目名称')
+        body['name']=body['name'].strip()
+    if 'description' in body and not isinstance(body['description'],str):
+        raise HTTPException(422,'项目说明必须是文本')
     if 'reviewer_id' in body:
         if not isinstance(body['reviewer_id'],str) or not body['reviewer_id'].strip(): raise HTTPException(422,'名称不能为空')
         body['reviewer_id']=body['reviewer_id'].strip()
@@ -132,6 +148,7 @@ def patch_project(pid:str,body:dict):
             seen.add(b['id'])
     if 'metrics' in body:
         if p['locked']: raise HTTPException(409,'正式评审已开始，量表已锁定。请创建新项目以使用新量表。')
+        p['config_confirmed']=True
         ms=body['metrics']
         if not ms or len({m['id'] for m in ms})!=len(ms): raise HTTPException(422,'指标不能为空且编号必须唯一')
         for m in ms:
@@ -154,7 +171,7 @@ def delete_project(pid:str):
     p=project(pid); p['deleted_at']=now(); save_project(p); audit(pid,'trash')
     return {'ok':True}
 
-ALIASES={'sample_id':['sample_id','id','样本编号'],'question':['question','query','prompt','问题','医学问题'],'response':['response','answer','output','prediction','generated_text','模型回答'],'response_id':['response_id','回答编号'],'context':['context','病例背景'],'reference_answer':['reference_answer','reference','ground_truth','参考答案'],'evidence':['evidence','source_text','参考证据'],'references':['references','参考文献'],'specialty':['specialty','医学专科'],'instructions':['instructions','评审说明'],'rubric':['rubric','评分标准'],'conversation':['conversation','多轮对话'],'metadata':['metadata','备注']}
+ALIASES={'sample_id':['sample_id','id','样本编号'],'question':['question','query','prompt','问题','医学问题'],'response':['response','answer','output','prediction','generated_text','模型回答','回答','待评价回答'],'response_id':['response_id','回答编号'],'context':['context','病例背景'],'reference_answer':['reference_answer','reference','ground_truth','参考答案'],'evidence':['evidence','source_text','参考证据','原始证据','证据'],'references':['references','参考文献'],'specialty':['specialty','医学专科'],'instructions':['instructions','评审说明'],'rubric':['rubric','评分标准'],'conversation':['conversation','多轮对话'],'metadata':['metadata','备注']}
 IDENTITY=re.compile(r'model|provider|模型|厂商',re.I)
 def parse_file(name,content):
     ext=Path(name).suffix.lower()
@@ -568,12 +585,17 @@ def export(pid:str,fmt:str,include_raw:bool=False,basis:Literal['latest','origin
 def demo(kind:str):
     if kind not in ('clinical','evidence','pairwise'): raise HTTPException(404)
     p=create_project(ProjectIn(name={'clinical':'临床医学问答 · 多维评价','evidence':'医学文献 · 证据一致性','pairwise':'匿名回答 · A/B 偏好'}[kind],description='虚构演示材料，仅用于软件体验，不用于临床决策。',template='evidence' if kind=='evidence' else 'clinical'))
+    p['demo']=kind
+    save_project(p)
     if kind=='pairwise':
         from .presets import scheme
         p['metrics']=[{'id':'preference','name':'回答偏好','definition':'综合给定任务判断两个匿名回答。','required':True,'reason_required':True,'low_reason':False,'scheme':scheme('ab')}]; save_project(p)
     rows=json.loads((ROOT/'examples'/f'{kind}.json').read_text(encoding='utf-8'))
     for i,row in enumerate(rows):
-        t={**row,'id':uid(),'sample_id':f'DEMO-{i+1:03}','response_id':'R01','raw':row,'review':{},'revisions':[],'ai_records':[]}; save_task(p['id'],t)
+        t={**row,'id':uid(),'sample_id':f'DEMO-{i+1:03}','response_id':'R01','raw':row,'review':{},'revisions':[],'ai_records':[]}
+        t['source_answer']='示例模型甲'
+        if 'response_b' in t: t['source_answer_b']='示例模型乙'
+        save_task(p['id'],t)
     return p
 
 DIST=ROOT/'frontend'/'dist'

@@ -45,6 +45,30 @@ class Study(unittest.TestCase):
         self.c.post(self.path+'/reveal',json={'name':'QA'}).raise_for_status()
         return self.c.get(self.path+'/comparison').raise_for_status().json()
 
+    def test_project_profile_and_workflow_flags(self):
+        for invalid in ({'name':'  '},{'name':'x'*201},{'description':42},{'reviewer_id':' '}):
+            self.assertEqual(self.c.patch(self.path,json=invalid).status_code,422)
+        values={'name':'  研究 A  ','description':'独立评审','reviewer_id':'  R02 '}
+        self.c.patch(self.path,json=values).raise_for_status()
+        project=next(p for p in self.c.get('/api/projects').json() if self.path.endswith(p['id']))
+        self.assertEqual((project['name'],project['description'],project['reviewer_id']),('研究 A','独立评审','R02'))
+        self.assertTrue(project['config_confirmed'])
+        self.assertFalse(project['started'])
+        self.assertEqual((project['issued'],project['received']),(0,0))
+        preview=self.preview([{'问题':'Q','回答':'A','证据':'E'}])
+        self.assertEqual([preview['mapping'][k] for k in ('question','response','evidence')],['问题','回答','证据'])
+
+    def test_pairwise_demo_stays_blind(self):
+        demo=self.c.post('/api/demo/pairwise').raise_for_status().json()
+        self.assertEqual(demo['demo'],'pairwise')
+        path='/api/projects/'+demo['id']
+        tasks=self.c.get(path+'/tasks').raise_for_status().json()
+        self.assertTrue(tasks[0]['response_b'])
+        for task in tasks:
+            self.assertNotIn('source_answer',task)
+            self.assertNotIn('source_answer_b',task)
+        self.assertGreaterEqual(self.c.get(path+'/mapping').status_code,400)
+
     def test_preview_consent_and_redaction(self):
         v=self.preview([dict(sample_id='A',question='姓名：测试，电话13800000000',response='我是ChatGPT')])
         self.assertEqual(v['privacy']['total'],3)

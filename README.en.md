@@ -127,9 +127,9 @@ Open **从摘要到结论 · 证据盲评** and select **继续练习** (Continu
 
 | Project dashboard · Resume scoring | Model comparison · Scores and intervals |
 | --- | --- |
-| ![Four of six reviews are complete.](docs/screenshots/project.png) | ![Scores and 95% confidence intervals for two fictional models](docs/screenshots/comparison.png) |
+| ![The project highlights Continue practice with two reviews left.](docs/screenshots/project.png) | ![Scores and 95% confidence intervals for two fictional models](docs/screenshots/comparison.png) |
 
-Your progress survives a restart. To try again, choose **新建项目 → 完整盲评练习**. The interface defaults to Chinese. **EN · Beta** translates part of the interface.
+Your progress survives a restart. To try again, choose **新建项目 → 完整盲评练习**. The interface defaults to Chinese. **EN** translates part of the interface.
 
 ## Import your own data
 
@@ -170,7 +170,7 @@ Paired comparisons use questions both models answered. Check the direction of ea
 
 The import preview scans locally for potential personal identifiers and model names. After redaction, check the text and attachments manually. Before generating answers or using AI review, verify the service address and your study’s data-sharing permissions.
 
-The local database and automatic snapshots are unencrypted. To move a study, export an encrypted `.bioreview` backup from **项目设置与备份** and restore it under **导入与回收站** on the new device. The research ZIP is for analysis and cannot restore a project.
+The local database and automatic snapshots are unencrypted. To move a study, export an encrypted `.bioreview` backup from **项目设置与备份 → 项目备份** and restore it under **导入与回收站** on the new device. The research ZIP is for analysis and cannot restore a project.
 
 [Backups and statistics (Chinese)](docs/V03_CN.md) · [API guide (Chinese)](docs/API_TEST_GUIDE_CN.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 

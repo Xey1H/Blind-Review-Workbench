@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount, nextTick } from 'vue'
-import { Download, RefreshCw, Search, FileSpreadsheet } from 'lucide-vue-next'
+import { ArrowRight, Download, RefreshCw, Search, FileSpreadsheet } from 'lucide-vue-next'
 type Obj = Record<string, any>
 const emit = defineEmits<{locate:[id:string],report:[options:Obj],import:[]}>()
 const props = defineProps<{ projectId: string, reviewerOnly:boolean }>()
@@ -52,7 +52,7 @@ onBeforeUnmount(() => { active = false; controller?.abort() })
     <div class="checklist-heading">
       <div><h1>评审清单</h1></div>
       <button v-if="reviewerOnly" class="primary" :disabled="downloading || !data" @click="download"><Download :size="17"/>{{ downloading ? '正在导出…' : '下载清单 Excel' }}</button>
-      <button v-else class="primary" :disabled="!data" @click="emit('report',{tab:'checklist',basis,drafts:includeDrafts})"><Download :size="17"/>报告与成果导出</button>
+      <button v-else class="primary" :disabled="!data" @click="emit('report',{tab:'checklist',basis,drafts:includeDrafts})">报告与成果导出<ArrowRight :size="17"/></button>
     </div>
     <div class="checklist-controls">
       <label>评价来源<select v-model="basis"><option value="latest">最新人工评价（复核优先）</option><option value="original">原始人工评价</option></select></label>
@@ -62,19 +62,19 @@ onBeforeUnmount(() => { active = false; controller?.abort() })
     <p v-if="error" class="notice warning" role="alert">{{ error }}{{ data ? '；下方保留上次成功读取的数据。' : '' }}</p>
     <p v-if="!data && !error" role="status" class="checklist-message">正在读取评审清单…</p>
     <template v-if="data">
-      <div class="checklist-summary"><span>任务 <strong>{{ data.total }}</strong></span><span>已提交 <strong>{{ data.completed }}</strong></span><span>纳入统计 <strong>{{ data.included }}</strong></span><span class="checklist-updated">更新于 {{ new Date(data.generated_at).toLocaleTimeString('zh-CN') }}</span></div>
-      <div class="checklist-tabs" role="tablist" aria-label="清单视图" @keydown="tabKey">
+      <div v-if="data.total" class="checklist-summary"><span>任务 <strong>{{ data.total }}</strong></span><span>已提交 <strong>{{ data.completed }}</strong></span><span>纳入统计 <strong>{{ data.included }}</strong></span><span class="checklist-updated">更新于 {{ new Date(data.generated_at).toLocaleTimeString('zh-CN') }}</span></div>
+      <div v-if="data.total" class="checklist-tabs" role="tablist" aria-label="清单视图" @keydown="tabKey">
         <button id="checklist-list-tab" role="tab" :tabindex="tab === 'list' ? 0 : -1" :aria-selected="tab === 'list'" aria-controls="checklist-list-panel" @click="tab = 'list'">评分清单</button>
         <button id="checklist-stats-tab" role="tab" :tabindex="tab === 'stats' ? 0 : -1" :aria-selected="tab === 'stats'" aria-controls="checklist-stats-panel" @click="tab = 'stats'">指标统计</button>
       </div>
-      <div v-if="tab === 'list'" id="checklist-list-panel" role="tabpanel" aria-labelledby="checklist-list-tab">
-        <div class="checklist-list-tools"><label class="checklist-search"><Search :size="16"/><input v-model="search" placeholder="搜索样本、回答编号或问题" aria-label="搜索评审清单"/></label><label class="checklist-checkbox"><input v-model="reasons" type="checkbox"/>显示评价理由</label></div>
-        <p class="checklist-caption">显示 {{ rows.length }} / {{ data.total }} 条；搜索仅筛选当前表格，统计与导出包含整个项目。</p>
+      <div v-if="!data.total || tab === 'list'" id="checklist-list-panel" role="tabpanel" aria-labelledby="checklist-list-tab">
+        <div v-if="data.total" class="checklist-list-tools"><label class="checklist-search"><Search :size="16"/><input v-model="search" placeholder="搜索样本、回答编号或问题" aria-label="搜索评审清单"/></label><label class="checklist-checkbox"><input v-model="reasons" type="checkbox"/>显示评价理由</label></div>
+        <p v-if="data.total && search.trim()" class="checklist-caption">匹配 {{ rows.length }} / {{ data.total }} 条，统计与导出仍包含全部任务。</p>
         <div v-if="!data.total" class="checklist-empty"><FileSpreadsheet :size="30"/><h2>尚无评审任务</h2><button v-if="!reviewerOnly" class="secondary" @click="emit('import')">前往导入材料</button></div>
         <p v-else-if="!rows.length" class="checklist-message">没有匹配的任务，请调整搜索内容。</p>
         <div v-else class="checklist-table-scroll" tabindex="0" aria-label="评分清单，可横向滚动">
           <table class="checklist-table"><caption class="checklist-sr">当前项目的人工评分清单</caption><thead><tr><th scope="col">样本 / 回答</th><th scope="col">状态 / 来源</th><th v-for="m in data.metrics" :key="m.id" scope="col">{{ m.name }}</th></tr></thead><tbody>
-            <tr v-for="row in rows" :key="row.id"><th scope="row"><button class="text-button" title="在工作台打开" @click="emit('locate',row.id)">{{ row.sample_id }} / {{ row.response_id }}</button><span v-if="row.flag">待复核 {{ row.flag_reason }}</span><small v-if="row.seconds!=null">{{row.seconds}} 秒</small></th><td>{{ status(row.status) }}<small>{{ row.basis }} · {{ row.included ? '纳入统计' : '未纳入统计' }}</small></td><td v-for="m in data.metrics" :key="m.id"><span>{{ row.ratings[m.id].label }}</span><p v-if="reasons && row.ratings[m.id].reason" class="checklist-reason">{{ row.ratings[m.id].reason }}</p></td></tr>
+            <tr v-for="row in rows" :key="row.id"><th scope="row"><button class="text-button" title="在工作台打开" @click="emit('locate',row.id)">{{ row.sample_id }} / {{ row.response_id }}</button><span v-if="row.flag">待复核 {{ row.flag_reason }}</span><small v-if="row.seconds!=null">{{row.seconds}} 秒</small></th><td>{{ status(row.status) }}<small v-if="row.basis==='复核评价'">{{ row.basis }}</small><small v-if="row.status==='draft' && row.included">已纳入统计</small></td><td v-for="m in data.metrics" :key="m.id"><span>{{ row.ratings[m.id].label }}</span><p v-if="reasons && row.ratings[m.id].reason" class="checklist-reason">{{ row.ratings[m.id].reason }}</p></td></tr>
           </tbody></table>
         </div>
       </div>

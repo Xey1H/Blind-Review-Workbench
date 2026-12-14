@@ -7,7 +7,7 @@ import tempfile
 import time
 from urllib.request import ProxyHandler,build_opener
 urlopen=build_opener(ProxyHandler({})).open
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 root=Path(__file__).resolve().parents[1]
 python=root/'.venv'/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
@@ -33,6 +33,8 @@ with tempfile.TemporaryDirectory() as tmp:
             page.goto(url,wait_until='domcontentloaded',timeout=15000)
             def click(text):
                 page.get_by_text(text,exact=True).first.click()
+            def check_color(selector, prop, value):
+                expect(page.locator(selector).first).to_have_css(prop, value)
             def snapshot(label):
                 if os.getenv('BIOREVIEW_CAPTURE'):
                     page.screenshot(path=str(root/'build'/(label+'.png')))
@@ -45,21 +47,37 @@ with tempfile.TemporaryDirectory() as tmp:
             page.get_by_text(starter,exact=True).wait_for()
             assert page.locator('.hp-project-card').count()==1
             assert 'moonlit-rooftop.jpg' in page.locator('.hp-background').get_attribute('style')
+            check_color('.hp-create','background-color','rgb(37, 99, 235)')
+            assert not page.locator('.hp-filter, .hp-card-stats').count()
             snapshot('home')
             click(starter)
             page.locator('.hp-practice').wait_for()
+            expect(page.get_by_text('继续练习',exact=True)).to_have_count(1)
             snapshot('starter')
             click('继续练习')
             page.locator('.workbench-bottom').wait_for()
+            check_color('.task-toolbar','background-color','rgb(16, 21, 30)')
+            check_color('.answer-pane','background-color','rgb(24, 33, 47)')
+            check_color('.material-block h3','color','rgb(147, 173, 200)')
+            check_color('.metric-step-track button.active','background-color','rgb(37, 99, 235)')
+            page.get_by_label('明亮工作区',exact=True).click()
+            check_color('.answer-pane','background-color','rgba(255, 255, 255, 0.97)')
+            page.get_by_label('暗色工作区',exact=True).click()
+            check_color('.rating-pane','background-color','rgb(20, 27, 38)')
             assert 'DEMO-003' in page.locator('.task-toolbar select').first.locator('option:checked').inner_text()
             click('返回项目')
             click('全部项目')
             click('API 与软件设置')
             page.get_by_text('模型 API',exact=True).wait_for()
+            expect(page.get_by_role('combobox',name='服务商',exact=True)).to_have_value('DeepSeek')
+            expect(page.get_by_label('采样温度')).to_be_hidden()
             snapshot('settings')
+            click('高级参数')
+            expect(page.get_by_label('采样温度')).to_be_visible()
             assert not page.get_by_text('安装更新包').count()
             click('全部项目')
             page.locator('.hp-create').click()
+            check_color('.modal','background-color','rgb(20, 27, 38)')
             assert page.get_by_text('完整盲评练习',exact=True).is_visible()
             click('临床问答')
             page.locator('.workbench-bottom').wait_for()
@@ -68,6 +86,9 @@ with tempfile.TemporaryDirectory() as tmp:
             page.wait_for_timeout(1550)
             click('清单')
             page.get_by_text('test reason',exact=False).first.wait_for()
+            expect(page.locator('.checklist-caption')).to_have_count(0)
+            page.get_by_label('搜索评审清单').fill('DEMO')
+            expect(page.locator('.checklist-caption')).to_be_visible()
             click('复核')
             page.get_by_text('进入工作台',exact=True).first.click()
             page.locator('.workbench-bottom').wait_for()
@@ -75,7 +96,13 @@ with tempfile.TemporaryDirectory() as tmp:
             click('评审配置')
             page.locator('.scale-item').first.wait_for()
             assert not page.locator('.scale-item[open]').count()
+            expect(page.locator('.scale-rule')).to_have_count(1)
             snapshot('scale')
+            page.locator('.scale-item summary').first.click()
+            page.locator('.scale-item .checkbox-row').first.get_by_text('必填',exact=True).click()
+            expect(page.locator('.scale-rule-detail').first).to_contain_text('选填')
+            page.locator('.scale-item .checkbox-row').first.get_by_text('必填',exact=True).click()
+            page.locator('.scale-item summary').first.click()
             click('项目阅读与标注')
             click('错误类型')
             page.locator('textarea[aria-label="错误类型"]').fill('example')
@@ -101,6 +128,11 @@ with tempfile.TemporaryDirectory() as tmp:
             page.get_by_label('项目名称',exact=True).fill('Trial')
             page.get_by_label('评审者编号',exact=True).fill('QA1')
             page.get_by_label('项目说明',exact=True).fill('Scope')
+            expect(page.get_by_text('历史评价保留原编号',exact=True)).to_be_visible()
+            expect(page.get_by_placeholder('再次输入口令')).to_be_hidden()
+            click('项目备份')
+            expect(page.get_by_placeholder('再次输入口令')).to_be_visible()
+            click('项目备份')
             click('保存基本信息')
             page.get_by_text('项目资料已保存',exact=True).first.wait_for()
             click('返回项目')
@@ -117,6 +149,9 @@ with tempfile.TemporaryDirectory() as tmp:
             page.get_by_text('plain.csv',exact=True).wait_for()
             snapshot('import')
             click('确认导入')
+            expect(page.get_by_label('搜索已导入任务')).to_be_hidden()
+            click('查找已导入任务')
+            expect(page.get_by_label('搜索已导入任务')).to_be_visible()
             click('撤销最后一批导入')
             click('撤销导入')
             page.locator('.import-success').wait_for(state='hidden')
@@ -173,6 +208,7 @@ with tempfile.TemporaryDirectory() as tmp:
             click('Report test')
             click('报告与成果导出')
             page.locator('.plot svg').wait_for()
+            check_color('.chart-positive','fill','rgb(96, 165, 250)')
             snapshot('report')
             with page.expect_download() as comparison:
                 click('下载模型比较 Excel')
@@ -180,7 +216,8 @@ with tempfile.TemporaryDirectory() as tmp:
             click('配对比较')
             with page.expect_download() as info:
                 click('导出 SVG 图')
-            assert b'<svg' in info.value.path().read_bytes()
+            svg=info.value.path().read_bytes()
+            assert b'<svg' in svg and b'fill="#ffffff"' in svg
             click('返回项目')
             click('全部项目')
             page.locator('.hp-create').click()

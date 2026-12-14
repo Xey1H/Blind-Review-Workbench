@@ -19,12 +19,13 @@ const focusedOption=ref<Obj|null>(null)
 const anchorHint=computed(()=>{
  const m=metric.value;if(!m||m.scheme.kind!=='level')return ''
  const selected=focusedOption.value||m.scheme.options.find((o:Obj)=>String(o.value)===String(rating.value.value))
- if(selected)return selected.label+'：'+(selected.description||'未配置分档说明')
+ if(selected)return selected.description&&selected.description!==selected.label?selected.description:''
  const ends=[m.scheme.options[0],m.scheme.options.at(-1)].filter(Boolean)
- return ends.map((o:Obj)=>o.label+'：'+(o.description||'未配置分档说明')).join(' / ')
+ return ends.filter((o:Obj)=>o.description&&o.description!==o.label).map((o:Obj)=>o.label+' · '+o.description).join(' / ')
 })
 function validateAll(){const i=props.metrics.findIndex(m=>validation(m));if(i<0)return true;move(i);message.value=validation(props.metrics[i]);return false}
 defineExpose({validateAll})
+const filled=computed(()=>props.metrics.filter(m=>!missing(props.modelValue[m.id]?.value)).length)
 const completed=computed(()=>props.metrics.filter(m=>!validation(m)).length)
 const remaining=computed(()=>props.metrics.length-completed.value)
 function summaryIssue(m:Obj){
@@ -53,7 +54,7 @@ function keydown(e:KeyboardEvent){
  const inside=!!panel.value?.contains(target)
  if(!inside&&target.closest('input,textarea,select,button,a,[contenteditable]'))return
  if(target.matches('textarea')&&target!==reasonInput.value)return
- if(inside&&target.closest('button')&&!target.closest('.score-options,.metric-enter-hint'))return
+ if(inside&&target.closest('button')&&!target.closest('.score-options'))return
  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(e.repeat)return;if(target===reasonInput.value||stage.value==='reason')advance();else focusReason();return}
  if(target.matches('input,textarea,select,[contenteditable]')||e.shiftKey)return
  if(metric.value.scheme.kind==='numeric'){
@@ -73,27 +74,24 @@ onBeforeUnmount(()=>window.removeEventListener('keydown',keydown))
 
 <template>
  <div ref="panel" class="metric-wizard" tabindex="-1" aria-label="逐项评价">
-  <div class="metric-wizard-progress"><span>{{en?'Metric':'当前指标'}} <strong>{{Math.min(index+1,metrics.length)}} / {{metrics.length}}</strong></span><span>{{completed}} {{en?'ready':'项已填写'}}</span></div>
-  <div class="metric-step-track"><button v-for="(m,i) in metrics" :key="m.id" type="button" :disabled="busy" :title="m.name" :aria-label="'查看指标 '+m.name+(!validation(m)?'，已填写':'')" :aria-current="i===index?'step':undefined" :class="{active:i===index,done:!validation(m)}" @click="move(i)">{{i+1}}<Check v-if="!validation(m)" :size="11" aria-hidden="true"/></button></div>
+  <div v-if="metrics.length>1&&!summary" class="metric-step-track" role="group" :aria-label="en?'Metrics':'切换指标'"><button v-for="(m,i) in metrics" :key="m.id" type="button" :disabled="busy" :title="m.name" :aria-label="'查看指标 '+m.name+(!validation(m)?'，已填写':'')" :aria-current="i===index?'step':undefined" :class="{active:i===index,done:!validation(m)}" @click="move(i)">{{i+1}}<Check v-if="!validation(m)" :size="11" aria-hidden="true"/></button><small class="metric-count">{{en?'Rated':'已填'}} {{filled}} / {{metrics.length}}</small></div>
   <template v-if="metric&&!summary">
    <div class="metric-step-title"><h3>{{en?(metric.name_en||metric.name):metric.name}}<span v-if="metric.required" class="required"> *</span></h3><small>{{metric.scheme.kind==='numeric'?`${metric.scheme.min}–${metric.scheme.max}`:metric.scheme.kind==='level'?`${metric.scheme.options.length} 级评分`:multiple?'多选判断':'单选判断'}}</small></div>
    <p class="metric-definition">{{metric.definition}}</p>
-   <fieldset :disabled="disabled||busy">
-    <div class="metric-stage-label" :class="{active:stage==='score'}"><span>1</span>{{en?'Choose a rating':'输入评分'}}<small>{{metric.scheme.kind==='numeric'?'按范围输入数字':multiple?'数字键切换选项':'数字键选择选项'}}</small></div>
+   <fieldset :disabled="disabled||busy" :aria-label="metric.name">
     <input v-if="metric.scheme.kind==='numeric'" ref="numberInput" class="metric-number-input" type="number" :min="metric.scheme.min" :max="metric.scheme.max" :step="metric.scheme.step" :value="['na','unknown'].includes(rating.value)?'':rating.value" :aria-label="metric.name+'评分'" @input="update({value:($event.target as HTMLInputElement).value===''?null:Number(($event.target as HTMLInputElement).value)});stage='score'" @focus="stage='score'"/>
-    <div v-else :class="['score-options',{'level-options':metric.scheme.kind==='level'}]"><button v-for="(o,i) in metric.scheme.options" :key="o.value" type="button" :class="{picked:Array.isArray(rating.value)?rating.value.includes(o.value):rating.value===o.value}" :aria-pressed="Array.isArray(rating.value)?rating.value.includes(o.value):rating.value===o.value" :title="o.description||o.label" @focus="focusedOption=o" @mouseenter="focusedOption=o" @mouseleave="focusedOption=null" @blur="focusedOption=null" @click="pick(o.value)"><kbd v-if="Number(i)<10&&metric.scheme.kind!=='level'">{{Number(i)===9?0:Number(i)+1}}</kbd><span>{{o.label}}</span><small v-if="metric.scheme.kind==='rubric'">{{o.weight}} 分</small></button></div>
+    <div v-else :class="['score-options',{'level-options':metric.scheme.kind==='level','binary-options':metric.scheme.kind!=='level'&&metric.scheme.options.length===2}]"><button v-for="(o,i) in metric.scheme.options" :key="o.value" type="button" :class="{picked:Array.isArray(rating.value)?rating.value.includes(o.value):rating.value===o.value}" :aria-pressed="Array.isArray(rating.value)?rating.value.includes(o.value):rating.value===o.value" :title="o.description||o.label" @focus="focusedOption=o" @mouseenter="focusedOption=o" @mouseleave="focusedOption=null" @blur="focusedOption=null" @click="pick(o.value)"><kbd v-if="Number(i)<10&&metric.scheme.kind!=='level'">{{Number(i)===9?0:Number(i)+1}}</kbd><span>{{o.label}}</span><small v-if="metric.scheme.kind==='rubric'">{{o.weight}} 分</small></button></div>
     <div v-if="metric.scheme.kind==='rubric'" class="muted">加权合计：{{metric.scheme.options.filter((o:Obj)=>Array.isArray(rating.value)&&rating.value.includes(o.value)).reduce((n:number,o:Obj)=>n+Number(o.weight||0),0)}}</div>
     <p v-if="anchorHint" class="metric-anchor" role="status">{{anchorHint}}</p><div class="special-options"><button v-if="metric.scheme.allow_na" :class="{picked:rating.value==='na'}" @click="update({value:'na'});stage='score'">N · {{en?'Not applicable':'不适用'}}</button><button v-if="metric.scheme.allow_unknown" :class="{picked:rating.value==='unknown'}" @click="update({value:'unknown'});stage='score'">U · {{en?'Cannot judge':'无法判断'}}</button><button v-if="!missing(rating.value)" @click="update({value:null});stage='score'">{{en?'Clear':'清除'}}</button></div>
-    <label class="metric-reason-label"><span class="metric-stage-label" :class="{active:stage==='reason'}"><span>2</span>{{en?'Reason':'评价理由'}}<strong v-if="reasonHint" class="required">必填</strong><small>{{en?'Shift + Enter for a new line':'Shift + Enter 换行'}}</small></span><span v-if="reasonHint" class="metric-anchor">{{reasonHint}}</span><textarea :aria-required="!!reasonHint" ref="reasonInput" class="metric-reason" :value="rating.reason||''" :aria-label="metric.name+'评价理由'" rows="5"  :placeholder="reasonHint?'请填写判断依据（必填）':'补充判断依据（选填）'" @focus="stage='reason'" @input="update({reason:($event.target as HTMLTextAreaElement).value})"></textarea></label>
+    <label class="metric-reason-label"><span class="metric-stage-label" :class="{active:stage==='reason'}">{{en?'Reason':'评价理由'}}<strong v-if="reasonHint" class="required" :title="reasonHint">{{en?'Required':'必填'}}</strong></span><textarea :aria-required="!!reasonHint" ref="reasonInput" class="metric-reason" :value="rating.reason||''" :aria-label="metric.name+'评价理由'" rows="5"  :placeholder="en?(reasonHint?'Explain your rating':'Optional'):reasonHint||'选填'" :title="en?'Shift + Enter for a new line':'Shift + Enter 换行'" @focus="stage='reason'" @input="update({reason:($event.target as HTMLTextAreaElement).value})"></textarea></label>
    </fieldset>
    <p v-if="message" class="metric-step-error" role="alert">{{message}}</p>
-   <div class="metric-step-navigation"><button class="secondary" :disabled="index===0||busy" @click="move(index-1)"><ChevronLeft :size="14"/>{{en?'Previous':'上一指标'}}</button><button class="primary" :disabled="busy" @click="advance">{{index===metrics.length-1?(en?'Finish metrics':'完成本条指标'):(en?'Next metric':'下一指标')}}<CornerDownLeft :size="14"/></button></div>
-   <p v-if="index<metrics.length-1" class="metric-next-preview">下一项 · {{metrics[index+1].name}}</p>
+   <div class="metric-step-navigation"><button v-if="index>0" class="secondary" :disabled="busy" @click="move(index-1)"><ChevronLeft :size="14"/>{{en?'Previous':'上一指标'}}</button><button class="primary" :disabled="busy" @click="advance">{{index===metrics.length-1?(en?'Review ratings':'核对评分'):(en?'Next metric':'下一指标')}}<CornerDownLeft :size="14"/></button></div>
   </template>
   <div v-else class="metric-wizard-summary" :class="{'summary-incomplete':remaining}">
    <CircleAlert v-if="remaining" :size="26"/><CheckCircle2 v-else :size="26"/>
-   <h3>{{remaining?`还有 ${remaining} 项待补充`:en?'Metrics ready for review':'本条指标已填写'}}</h3>
-   <p>{{remaining?'点击对应指标继续填写。':'检查评分后，可用下方按钮或 Ctrl + Enter 提交。'}}</p>
+   <h3>{{remaining?`还有 ${remaining} 项待补充`:en?'Metrics ready for review':'评分汇总'}}</h3>
+
    <button v-for="(m,i) in metrics" :key="m.id" class="metric-summary-row" @click="move(i)">
     <span class="metric-summary-copy"><span>{{m.name}}</span><small v-if="modelValue[m.id]?.reason">{{modelValue[m.id].reason}}</small></span>
     <span class="metric-summary-value"><strong>{{displayScore(m)}}</strong><small v-if="summaryIssue(m)" class="metric-summary-issue">{{summaryIssue(m)}}</small></span>

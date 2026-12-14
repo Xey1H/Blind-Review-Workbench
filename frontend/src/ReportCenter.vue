@@ -57,15 +57,15 @@ onMounted(()=>run(reload))
   <template v-if="tab==='blind'&&!project.assignment">
    <ModelReport v-if="project.revealed_at" :pid="project.id"/>
    <section class="form-panel" v-if="!project.revealed_at">
-    <h2>冻结评价并揭盲</h2>
+    <h2>{{tasks.length?'评审进度':'尚无评审任务'}}</h2>
     <p v-if="team.issued.length">已回收 {{team.reviewers.length}} / {{team.issued.length}} 份 · 待仲裁 {{team.differences.filter((d:Row)=>!d.decision).length}} 项</p>
-    <p v-else>已提交 {{tasks.filter(t=>t.review?.status==='completed').length}} / {{tasks.length}} 条 · 待检查 {{pending}} 条</p>
+    <p v-else-if="tasks.length">已提交 {{tasks.filter(t=>t.review?.status==='completed').length}} / {{tasks.length}} 条<span v-if="pending"> · 待检查 {{pending}} 条</span></p>
     <div class="manager-actions">
-     <button class="primary" :disabled="!tasks.length" @click="reveal">冻结并揭盲</button>
+     <button v-if="tasks.length" class="primary" @click="reveal">冻结并揭盲</button>
      <button v-if="team.issued.length" class="secondary" @click="emit('navigate','research')">前往多人协作</button>
      <button v-else class="secondary" @click="emit('navigate',tasks.length?'checks':'import')">{{tasks.length?'检查评审结果':'前往导入材料'}}</button>
     </div>
-    <p>揭盲后评分只读，可比较模型、导出图表和研究方法。</p>
+    <p v-if="tasks.length">揭盲后评分只读，可比较模型、导出图表和研究方法。</p>
    </section>
    <details class="form-panel" v-else><summary>揭盲对照表 · {{when(project.revealed_at)}}</summary>
      <div class="table-scroll"><table><thead><tr><th>样本</th><th>匿名回答</th><th>原编号</th><th>A 来源列</th><th>B 来源列</th><th>模型字段</th></tr></thead><tbody>

@@ -51,13 +51,13 @@ onMounted(async()=>{
    <p v-if="!rows.length">没有可比较的记录。</p>
    <div v-if="bars.length" class="plot">
     <svg ref="chart" xmlns="http://www.w3.org/2000/svg" :viewBox="'0 0 980 '+(bars.length*34+60)" width="980" :height="bars.length*34+60" style="font-family:Arial,'Microsoft YaHei',sans-serif;font-size:14px">
-     <rect width="100%" height="100%" fill="#ffffff"/>
-     <text x="18" y="28" font-size="17" font-weight="bold" fill="#162d36">{{names[view]}} · {{tables[view][fields[view]]}}</text>
+     <rect class="chart-paper" width="100%" height="100%" fill="#ffffff"/>
+     <text x="18" y="28" font-size="17" font-weight="bold" fill="#0f172a">{{names[view]}} · {{tables[view][fields[view]]}}</text>
      <g v-for="(b,i) in bars" :transform="'translate(0 '+(48+i*34)+')'">
       <title>{{b.title}} · {{number(b.v)}}</title>
-      <text x="18" y="14" fill="#24434a" :textLength="b.title.length>21?295:undefined" lengthAdjust="spacingAndGlyphs">{{b.title}}</text>
-      <rect :x="b.v<0?origin-width(b.v):origin" :width="width(b.v)" height="18" rx="2" :fill="b.v<0?'#b04b34':'#137a70'"/>
-      <text :x="origin+width(b.v>0?b.v:0)+12" y="14" fill="#24434a">{{number(b.v)}}</text>
+      <text x="18" y="14" fill="#334155" :textLength="b.title.length>21?295:undefined" lengthAdjust="spacingAndGlyphs">{{b.title}}</text>
+      <rect :class="b.v<0?'chart-negative':'chart-positive'" :x="b.v<0?origin-width(b.v):origin" :width="width(b.v)" height="18" rx="2" :fill="b.v<0?'#b04b34':'#2563eb'"/>
+      <text :x="origin+width(b.v>0?b.v:0)+12" y="14" fill="#334155">{{number(b.v)}}</text>
      </g>
     </svg>
    </div>
@@ -70,4 +70,10 @@ onMounted(async()=>{
 </template>
 <style scoped>
 .report p{line-height:1.75;margin:14px 0}.report select{width:auto}.plot,.table-scroll{max-height:420px;overflow:auto;margin:18px 0}.plot{background:white;border-radius:6px}.plot svg{display:block;max-width:100%;min-width:660px;height:auto}.report table{width:100%}.report details{margin-top:18px}.report summary{cursor:pointer}
+/* Keep the standalone SVG's white background for print. */
+.workspace-dark .plot { background: var(--ws-canvas); }
+.workspace-dark .plot .chart-paper { fill: var(--ws-canvas); }
+.workspace-dark .plot text { fill: var(--ws-text); }
+.workspace-dark .plot .chart-positive { fill: var(--accent); }
+.workspace-dark .plot .chart-negative { fill: #fb7185; }
 </style>

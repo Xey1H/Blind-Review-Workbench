@@ -35,11 +35,11 @@ onMounted(()=>run(reload))
   <p v-else-if="status||loading" role="status" class="notice">{{loading?'正在处理…':status}}</p>
   <fieldset :disabled="loading">
     <section class="form-panel">
-     <h2>打开项目文件</h2><p>{{reviewerOnly?'轻量端支持匿名任务包（.brtask）和评审者备份，不含离线翻译。':'选择项目备份（.bioreview）或负责人发来的匿名任务包（.brtask）。'}}导入会新建项目，保留现有数据。</p>
+     <h2>打开项目文件</h2><p>{{reviewerOnly?'轻量端支持匿名任务包（.brtask）和评审者备份，不含离线翻译。':'支持项目备份（.bioreview）和任务包（.brtask）。'}}导入后另建项目。</p>
      <label>备份口令（未加密或任务包请留空）<input type="password" v-model="password" autocomplete="off"/></label><br/><label class="file-select"><Upload :size="18"/>选择本地文件<input type="file" accept=".bioreview,.brtask" @change="upload($event)"/></label>
     </section>
     <section class="form-panel">
-     <h2>回收站 · {{trash.length}}</h2><p v-if="!trash.length">回收站为空</p>
+     <h2>{{trash.length?'回收站 · '+trash.length:'回收站为空'}}</h2>
      <div v-for="p in trash" :key="p.id" class="manager-row"><strong>{{p.name}}</strong><span>{{when(p.deleted_at)}}</span>
       <button class="secondary" @click="manageTrash(p)">恢复</button><button class="text-button" @click="manageTrash(p,true)">永久删除</button>
      </div>

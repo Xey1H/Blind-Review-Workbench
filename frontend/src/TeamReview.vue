@@ -77,7 +77,7 @@ onMounted(()=>run(reload))
     </section>
     <template v-else>
      <section class="form-panel">
-      <h2>离线分发 · 已回收 {{team.reviewers.length}} / {{team.issued.length}}</h2>
+      <h2>离线分发<span v-if="team.issued.length"> · 已回收 {{team.reviewers.length}} / {{team.issued.length}}</span></h2>
       <p>每人一个编号。分发前请核对正文和量表中的身份信息。</p>
       <details v-if="!team.issued.length&&!project.revealed_at&&!project.allocation"><summary>按每题人数均衡分配</summary>
        <p>每位评审者收到不同子集。重复题只用于自身一致性检查。回收后按两人共同评过的题计算一致性。</p>
@@ -87,11 +87,11 @@ onMounted(()=>run(reload))
        <button class="primary" @click="allocate" :disabled="!names.trim()">下载分配包 ZIP</button>
       </details>
       <p v-if="deadline">截止日期 {{deadline}}</p>
-      <p>进度以最近一次回传为准。</p>
+      <p v-if="team.issued.length">进度以最近一次回传为准。</p>
       <form v-if="!project.revealed_at"  class="manager-actions" @submit.prevent="issue">
        <input v-model="name" placeholder="评审者编号，如 R002" required maxlength="48"/>
        <button class="primary" :disabled="!name.trim()||!tasks.length">生成任务包</button>
-       <label class="file-select"><Upload :size="16"/>合并结果或进度<input type="file" accept=".brresult,.brprogress" @change="upload($event)"/></label>
+       <label v-if="team.issued.length" class="file-select"><Upload :size="16"/>合并结果或进度<input type="file" accept=".brresult,.brprogress" @change="upload($event)"/></label>
       </form>
       <div v-for="item in team.issued" :key="item.name" class="manager-row"><strong>{{item.name}}</strong><progress :value="item.done" :max="item.total"></progress><span>{{item.done}} / {{item.total}} · {{item.received?'已回收':item.time?when(item.time):'待回收'}}</span>
        <template v-if="!item.received"><button class="text-button" @click="name=item.name;issue()">重新下载</button><button class="text-button" @click="withdraw(item.name)">撤回</button></template><CheckCircle2 v-else :size="18"/>

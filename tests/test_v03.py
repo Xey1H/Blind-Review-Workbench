@@ -187,6 +187,17 @@ class Study(unittest.TestCase):
         row=out['pairs'][0]
         self.assertEqual((row['low'],row['high'],row['n']),(2,2,8))
         self.assertAlmostEqual(row['adjusted'],2/256)
+        import subprocess,sys
+        from pathlib import Path
+        response=self.c.get(self.path+'/export/zip').raise_for_status()
+        with tempfile.TemporaryDirectory() as directory,zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            for name in archive.namelist():
+                if name.startswith(('data/','analysis/')) or name=='protocol_and_metadata.json':archive.extract(name,directory)
+            script=Path(directory)/'analysis'/'reproduce_analysis.py'
+            self.assertNotIn('fastapi',script.read_text(encoding='utf8'))
+            result=json.loads(subprocess.check_output([sys.executable,'-I',str(script)],cwd=directory))
+            for key in ('stats','pairs','overall','safety','agreement','ab','judge'):
+                self.assertEqual(out[key],result[key])
         x=self.c.get(self.path+'/comparison?excel=true').raise_for_status()
         self.assertIn('研究方法',load_workbook(io.BytesIO(x.content)).sheetnames)
 

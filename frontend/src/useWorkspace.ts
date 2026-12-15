@@ -81,7 +81,7 @@ const previousIndex=computed(()=>adjacentIndex(filteredTasks.value,position.valu
 const nextIndex=computed(()=>adjacentIndex(filteredTasks.value,position.value,1))
 const canEditReview=computed(()=>!!task.value&&!task.value.frozen&&(!(task.value.human_locked||task.value.revised_review)||recheck.value))
 const doneCount=computed(()=>taskList.value.filter(t=>t.review?.status==='completed').length)
-const submitLabel=computed(()=>task.value?.review?.status!=='completed'&&doneCount.value+1===taskList.value.length?'提交并完成':nextIndex.value<0?'提交本条':'提交并下一条')
+const submitLabel=computed(()=>ui(task.value?.review?.status!=='completed'&&doneCount.value+1===taskList.value.length?'提交并完成':nextIndex.value<0?'提交本条':'提交并下一条'))
 async function changeFilter(){if(busy.value||recheck.value)return;await action(async()=>{clearTimeout(saveTimer);saveTimer=undefined;await saveReview();const first=filteredTasks.value[0];if(first){position.value=first.index;loadReview();await persistPosition()}})}
 async function persistPosition(index=position.value){
  await api('/projects/'+selectedId.value,{method:'PATCH',body:JSON.stringify({position:index})})
@@ -109,7 +109,7 @@ const errorTypes=computed<string[]>(()=>current.value?.error_types||defaultError
 watch(annotationOpen,open=>{if(open&&!errorTypes.value.includes(annotation.value.type))annotation.value.type=errorTypes.value[0]})
 const defaultErrorTypes=['医学事实错误','关键信息遗漏','医学幻觉','临床推理错误','不合理诊疗建议','潜在安全风险','引用错误','证据不一致','过度推断','其他']
 const optionalFields=['labs','context','reference_answer','evidence','references','specialty','instructions','rubric','conversation','metadata']
-const fieldLabels:Obj={labs:'Labs',sample_id:'样本编号',question:'医学问题',response:'待评价回答',response_id:'回答编号',context:'病例背景',reference_answer:'参考答案',evidence:'原始证据',references:'参考文献',specialty:'医学专科',instructions:'评审说明',rubric:'病例评分标准',conversation:'多轮对话',metadata:'附加备注'}
+const fieldLabels=computed<Obj>(()=>lang.value==='en'?{labs:'Lab tests',sample_id:'Sample ID',question:'Question',response:'Answer',response_id:'Answer ID',context:'Case history',reference_answer:'Reference answer',evidence:'Evidence',references:'References',specialty:'Specialty',instructions:'Instructions',rubric:'Case rubric',conversation:'Conversation',metadata:'Metadata'}:{labs:'检验指标',sample_id:'样本编号',question:'医学问题',response:'待评价回答',response_id:'回答编号',context:'病例背景',reference_answer:'参考答案',evidence:'原始证据',references:'参考文献',specialty:'医学专科',instructions:'评审说明',rubric:'病例评分标准',conversation:'多轮对话',metadata:'附加备注'})
 const date=(s:string)=>new Date(s).toLocaleDateString(lang.value==='zh'?'zh-CN':'en-US',{month:'short',day:'numeric'})
 const percent=(p:Obj)=>p.total?Math.round(p.completed/p.total*100):0
 async function refreshProjects(){projects.value=await api('/projects')}

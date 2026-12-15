@@ -8,6 +8,7 @@ import re
 import shutil
 import sqlite3
 from statistics import mean, median
+from collections import Counter
 
 from fastapi import APIRouter, HTTPException, UploadFile, Form
 from .version import REVIEWER
@@ -289,6 +290,9 @@ def distribute(pid:str, body:dict):
     require(not p.get('decisions'),'已开始仲裁，不能继续分发')
     code = old['code'] if old else uid()
     data = assignment(p,rows,code,name)
+    if old and not data['calibration'] and data['safety_enabled']:
+        legacy={key:value for key,value in data.items() if key not in ('calibration','safety_enabled')}
+        if digest(dump(legacy).encode())==old['digest']:data=legacy
     checksum = digest(dump(data).encode())
     out = encode('assignment',data,image_files(pid,data['tasks']))
     if old:
@@ -425,6 +429,15 @@ def report(pid):
                 distribution[metric['name']]=dict(mean=mean(numeric),ceiling=numeric.count(high)/len(numeric))
         data['quality'].append(dict(reviewer=name,repeat=repeat,gold=compare(p.get('gold',{})),distribution=distribution,
             seconds=sum(seconds) if seconds else None,fast=len(fast),fast_cases=fast,mean=mean(seconds) if seconds else None,median=median(seconds) if seconds else None))
+    for row in data['quality']:
+        for name,stats in row['distribution'].items():
+            peers=[other['distribution'][name]['mean'] for other in data['quality'] if other is not row and name in other['distribution']]
+            if peers:
+                stats['offset']=stats['mean']-mean(peers)
+                metric=next(item for item in p['metrics'] if item['name']==name)
+                scheme=metric['scheme']
+                span=float(scheme.get('max') or len(scheme.get('options',[])))-float(scheme.get('min') or 0)
+                stats['outlier']=span>0 and abs(stats['offset'])>=span*.2
     return data
 
 
@@ -448,6 +461,14 @@ def expert(pid:str,body:dict):
     random.SystemRandom().shuffle(rows)
     code=uid();name=kind+'-'+code[:8]
     packet=assignment(record,rows,code,name)
+    if kind=='delphi':
+        summaries={}
+        for difference in data['differences']:
+            if difference['decision']:continue
+            key=difference['key'].split(':',1)[0]
+            counts=Counter(dump(value) for value in difference['values'] if value not in (None,'',[]))
+            summaries.setdefault(key,[]).append(dict(metric=difference['metric'],counts=[dict(value=json.loads(value),n=counts[value]) for value in sorted(counts)]))
+        for entry in packet['tasks']:entry['delphi']=summaries[entry['code']]
     result=encode('assignment',packet,image_files(pid,rows))
     record.setdefault('experts',{})[code]=dict(keys=sorted(keys),round=kind)
     with conn() as db:

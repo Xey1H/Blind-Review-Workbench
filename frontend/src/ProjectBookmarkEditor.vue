@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const {ui:localize}=useWorkspace()
+import {useWorkspace} from './useWorkspace'
 import { ref, nextTick } from 'vue'
 import { Plus, Pencil, Trash2, ExternalLink, Check, X, ArrowUp, ArrowDown } from 'lucide-vue-next'
 
@@ -50,7 +52,7 @@ async function remove(id: string) {
   <div class="project-bookmark-editor">
     <div class="bookmark-editor-actions">
       <span role="status">{{ status || `${modelValue.length} 个书签 · 修改后自动保存` }}</span>
-      <button ref="addButton" type="button" @click="edit(null, $event)"><Plus :size="16"/>添加书签</button>
+      <button ref="addButton" type="button" @click="edit(null, $event)"><Plus :size="16"/>{{localize('添加书签')}}</button>
     </div>
     <ul v-if="modelValue.length" class="bookmark-editor-list">
       <li v-for="(b,index) in modelValue" :key="b.id" class="bookmark-editor-row">
@@ -64,14 +66,14 @@ async function remove(id: string) {
         </div>
       </li>
     </ul>
-    <p v-else class="bookmark-editor-empty">还没有书签，添加后会显示在评审工作台左侧。</p>
+    <p v-else class="bookmark-editor-empty">{{localize('还没有书签，添加后会显示在评审工作台左侧。')}}</p>
     <form v-if="draft" class="bookmark-edit-form bookmark-add-form" @submit.prevent="save" :aria-label="adding ? '添加书签' : '编辑书签'">
-      <label>名称<input ref="nameInput" v-model="draft.name" required maxlength="200" placeholder="例如：医学资料库"/></label>
-      <label>网址<input v-model="draft.url" type="url" required placeholder="https://"/></label>
+      <label>{{localize('名称')}}<input ref="nameInput" v-model="draft.name" required maxlength="200" placeholder="例如：医学资料库"/></label>
+      <label>{{localize('网址')}}<input v-model="draft.url" type="url" required placeholder="https://"/></label>
 
 
       <p v-if="error" role="alert">{{ error }}</p>
-      <div><button type="submit"><Check :size="16"/>{{ adding ? '保存书签' : '保存修改' }}</button><button type="button" @click="close"><X :size="16"/>取消</button></div>
+      <div><button type="submit"><Check :size="16"/>{{ adding ? '保存书签' : '保存修改' }}</button><button type="button" @click="close"><X :size="16"/>{{localize('取消')}}</button></div>
     </form>
   </div>
 </template>

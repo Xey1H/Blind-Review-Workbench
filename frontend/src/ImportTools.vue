@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const {ui:localize}=useWorkspace()
+import {useWorkspace} from './useWorkspace'
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 type Row=Record<string,any>
 const props=defineProps<{pid:string,generateMode:boolean,preview:Row,field?:string,api:(path:string,init?:RequestInit)=>Promise<any>}>()
@@ -20,12 +22,12 @@ async function clean(){
  <details v-if="preview.privacy?.total" open>
   <summary>检测到 {{preview.privacy.total}} 处隐私或模型线索</summary>
   <ul><li v-for="hit in preview.privacy.hits">第 {{hit.row}} 行 · {{hit.field}}　<mark>{{hit.kind}} {{hit.excerpt}}</mark></li></ul>
-  <div class="button-row"><label><input type="checkbox" v-model="identity"/> 一并遮盖正文中的模型名</label>
-   <button class="secondary" :disabled="working" @click="clean">脱敏并重新预览</button>
+  <div class="button-row"><label><input type="checkbox" v-model="identity"/> {{localize('一并遮盖正文中的模型名')}}</label>
+   <button class="secondary" :disabled="working" @click="clean">{{localize('脱敏并重新预览')}}</button>
   </div>
-  <p>最多显示 100 处。直接导入保留原件，脱敏后仅保存处理过的表格。</p>
+  <p>{{localize('最多显示 100 处。直接导入保留原件，脱敏后仅保存处理过的表格。')}}</p>
  </details>
- <p class="muted"><span v-if="preview.identity_fields.length">模型列（{{preview.identity_fields.join('、')}}）默认隐藏。 </span>请核对正文和附件中的身份信息。</p>
+ <p class="muted"><span v-if="preview.identity_fields.length">模型列（{{preview.identity_fields.join('、')}}）默认隐藏。 </span>{{localize('请核对正文和附件中的身份信息。')}}</p>
  <p v-if="error" role="alert" class="notice warning">{{error}}</p>
 </template>
 <style scoped>

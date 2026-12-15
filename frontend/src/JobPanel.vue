@@ -29,7 +29,7 @@ function control(operation:string){action(async()=>{
   </div>
   <template v-if="preview&&importMode==='generate'&&(!job.id||job.status==='finished')">
    <label v-for="item in services"><input v-model="chosen" type="checkbox" :value="item.id"/>{{item.name}} · {{item.model}} · {{item.base_url}}</label>
-   <details><summary>{{label('提示词和费用','Prompts & cost')}}</summary><label>System<textarea v-model="config.system"/></label><label>{{label('模板','Template')}}<textarea v-model="config.template"/></label><label>{{label('并发','Concurrency')}}<input type="number" v-model.number="config.limit" min="1" max="8"/></label><label>{{label('每百万 Token 单价','Price per million tokens')}}<input type="number" v-model.number="config.price" min="0"/></label></details>
+   <label>{{label('模板','Template')}}<textarea v-model="config.template"/></label><details><summary>{{label('提示词和费用','Prompts & cost')}}</summary><label>System<input v-model="config.system"/></label><label>{{label('并发','Concurrency')}}<input type="number" v-model.number="config.limit" min="1" max="8"/></label><label>{{label('每百万 Token 单价','Price per million tokens')}}<input type="number" v-model.number="config.price" min="0"/></label></details>
    <label><input type="checkbox" v-model="consent"/>{{label('已脱敏并授权向所选地址发送问题与病史，可能收费','I authorize sending de-identified questions and context to selected endpoints. Charges may apply.')}}</label>
    <button :disabled="!consent||!chosen.length||!mapping.question" @click="start">{{label('开始生成','Start generation')}}</button>
   </template>

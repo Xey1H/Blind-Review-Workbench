@@ -13,6 +13,7 @@ from .version import REVIEWER
 from .privacy import encrypt, decrypt
 
 from .case_images import image_names, image_files, clean_png
+from .quality import safety
 from .agreement import summarize
 from .archives import validate_snapshot, KEY, LIMIT, backup, checkpoint, decode, digest, download, encode, install
 from .bookmarks import default_bookmarks, BOOKMARKS_VERSION
@@ -125,6 +126,7 @@ def restore(data):
                  assignment=dict(code=record['code'],digest=digest(dump(record).encode()),reviewer=reviewer),
                  metrics=record['metrics'],version=record['version'],mode='strict',locked=True,position=0,
                  created_at=now(),attachments=[],bookmarks=default_bookmarks(),bookmarks_version=BOOKMARKS_VERSION)
+        p['safety_enabled']=record.get('safety_enabled',True)
         if record.get('error_types'): p['error_types']=record['error_types']
         rows = [{**t,'id':t['code'],'raw':{},'review':{},'revisions':[],'ai_records':[]} for t in record['tasks']]
         p['case_images']=sorted(image_names(rows))
@@ -190,10 +192,11 @@ def assignment(p, rows, code, reviewer):
     for t in rows:
         sid = samples.setdefault(t['code'] if plan and plan['repeat'] else t['sample_id'],f'S{len(samples)+1:05}')
         entry = {k:t[k] for k in MATERIAL if k in t}
+        if t.get('case_items'):entry['case_items']=t['case_items']
         if t.get('images'): entry['images']=t['images']
         entry.update(code=t.get('code',t['id']),sample_id=sid,response_id=f'R{len(output)+1:04}')
         output.append(entry)
-    return dict(code=code,reviewer=reviewer,metrics=p['metrics'],version=p['version'],tasks=output,**({'error_types':p['error_types']} if p.get('error_types') else {}))
+    return dict(code=code,reviewer=reviewer,safety_enabled=p.get('safety_enabled',True),metrics=p['metrics'],version=p['version'],tasks=output,**({'error_types':p['error_types']} if p.get('error_types') else {}))
 
 
 @router.post('/projects/{pid}/allocate')
@@ -343,10 +346,13 @@ def merge(pid:str,file:UploadFile):
         return {'reviewer':pack['reviewer'],'progress':True}
     scores = result.get('scores')
     require(isinstance(scores,dict) and set(scores)==set(expected),'任务清单不匹配')
-    for r in scores.values():
+    lookup={row.get('code',row['id']):row for row in tasks(pid)}
+    repeat=p.get('allocation',{}).get(pack['reviewer'],{}).get('repeat',{})
+    for code,r in scores.items():
         require(isinstance(r,dict) and isinstance(r.get('ratings'),dict) and r.get('status')=='completed' and r.get('reviewer_key')==pack['code']
                 and r.get('reviewer_id')==pack['reviewer'] and not r.get('flag'),'评分状态或评审者身份异常')
-        validate_ratings(p,r.get('ratings'),True)
+        safety(p,r)
+        validate_ratings(p,r.get('ratings'),True,lookup[repeat.get(code,code)])
     checkpoint(pid)
     with conn() as db:
         changed = db.execute('UPDATE packages SET result=? WHERE project_id=? AND code=? AND result IS NULL',

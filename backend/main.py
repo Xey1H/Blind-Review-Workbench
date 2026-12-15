@@ -21,6 +21,7 @@ from .storage import (ROOT, DATA, DB, now, uid, dump, conn, audit, project, save
 from .research import router as research_router, report, mapping_rows, packages
 from .comparison import report as compare
 from .archives import download, checkpoint
+from .quality import CASE, safety, inspect_rows, clean_rows
 from .materials import MATERIAL, prepare_import
 
 from .privacy import scan, stage, staged
@@ -147,6 +148,9 @@ def patch_project(pid:str,body:dict):
     expected=body.pop('revision_seq',p['revision_seq'])
     stamp=p.get('updated_at')
     if expected!=p['revision_seq']: conflict()
+    if 'safety_enabled' in body:
+        if p['locked'] or type(body['safety_enabled'])!=bool:conflict()
+        p['safety_enabled']=body['safety_enabled']
     if 'protocol' in body:
         editable(p)
         if p['protocol_versions'] or p['locked']: raise HTTPException(409,'方案已冻结 / Protocol frozen')
@@ -193,7 +197,9 @@ def patch_project(pid:str,body:dict):
         p['config_confirmed']=True
         ms=body['metrics']
         if not ms or len({m['id'] for m in ms})!=len(ms): raise HTTPException(422,'指标不能为空且编号必须唯一')
-        for m in ms:
+        for index,m in enumerate(ms):
+            condition=m.get('condition')
+            if condition and (condition.get('parent') not in {parent['id'] for parent in ms[:index]} or condition.get('op') not in ('eq','ne') or 'value' not in condition):raise HTTPException(422,'跳题条件无效 / Invalid dependency')
             s=m['scheme']
             if not m['name'].strip() or s['kind'] not in ('level','binary','category','numeric','ab','rubric','multi','custom'): raise HTTPException(422,'指标或评分类型无效')
             if s['kind']=='numeric' and (s['step']<=0 or s['max']<s['min']): raise HTTPException(422,'数值范围或步长无效')
@@ -268,7 +274,7 @@ def preview_rows(pid,rows,filename,content):
     token=stage(pid,rows,filename,content)
     fields=list(dict.fromkeys(k for r in rows for k in r if isinstance(k,str)))
     mapping={k:next((f for f in fields if f.lower() in aliases),'') for k,aliases in ALIASES.items()}
-    return {'token':token,'fields':fields,'mapping':mapping,'rows':rows[:5],'count':len(rows),
+    return {**inspect_rows(rows,fields,mapping),'token':token,'fields':fields,'mapping':mapping,'rows':rows[:5],'count':len(rows),
             'identity_fields':[f for f in fields if IDENTITY.search(f)],'privacy':scan(rows)[1]}
 
 @app.post('/api/projects/{pid}/redact')
@@ -282,6 +288,14 @@ def redact(pid:str,body:dict):
     (DATA/pid/(token+'.preview')).unlink(missing_ok=True)
     return result
 
+@app.post('/api/projects/{pid}/clean/{fmt}')
+def download_clean(pid:str,fmt:Literal['csv','xlsx'],body:dict):
+    project(pid)
+    if not re.fullmatch('[a-f0-9]{32}',body.get('token','')):raise HTTPException(422)
+    rows,_,_=staged(pid,body['token'])
+    rows=clean_rows(rows,{**body,'redact':True})
+    return download(csv_bytes(rows) if fmt=='csv' else xlsx_bytes({'Cases':rows}),'cases.'+fmt)
+
 @app.post('/api/projects/{pid}/import')
 def import_rows(pid:str,body:dict):
     p=project(pid)
@@ -291,7 +305,10 @@ def import_rows(pid:str,body:dict):
     folder=DATA/pid
     if any(b['token']==token for b in p.get('imports',[])): raise HTTPException(409,'该批次已导入')
     rows,filename,content=staged(pid,token)
+    rows=clean_rows(rows,body)
+    if any(body.get(key) for key in ('merge','redact','skip_blank')):content=dump(rows).encode();filename='clean.json'
     ts, batch=prepare_import(p, tasks(pid), rows, body)
+    if any(row.get('case_items') for row in ts) and not any(metric.get('case_specific') for metric in p['metrics']):p['metrics'].append(CASE)
     if body.get('anchor_source'):
         mix_anchors(ts,body['anchor_source'],body.get('anchor_percent'),batch['seed'])
         batch['count']=len(ts)
@@ -348,17 +365,18 @@ def review(pid:str,tid:str,body:dict):
     if body.get('status') not in ('draft','completed'): raise HTTPException(422,'评价状态无效')
     if p.get('reference_only'): raise HTTPException(409,'金标准已随分发冻结')
     if t.get('human_locked') or t.get('revised_review'): raise HTTPException(409,'原始评分已锁定，请使用复核保存')
-    validate_ratings(p,body.get('ratings',{}),body.get('status')=='completed')
+    safety(p,body)
+    validate_ratings(p,body.get('ratings',{}),body.get('status')=='completed',t)
     if any(m['scheme']['kind']=='ab' for m in p['metrics']) and not t.get('response_b'): raise HTTPException(422,'A/B评分需要双回答任务')
-    if not t.get('review') and body['status']=='draft' and not any(body.get(k) for k in ('flag','notes','annotations')) and not any(
+    if not t.get('review') and body['status']=='draft' and not any(body.get(k) for k in ('flag','notes','annotations','harm')) and not any(
         v.get('value') not in (None,'',[]) or v.get('reason') for v in body.get('ratings',{}).values()
     ):
         return public_task(t)
-    if all(t.get('review',{}).get(k)==body.get(k) for k in ('ratings','notes','flag','annotations','status','flag_reason','seconds')):
+    if all(t.get('review',{}).get(k)==body.get(k) for k in ('ratings','notes','flag','annotations','harm','harm_reason','status','flag_reason','seconds')):
         return public_task(t)
     new_submission=body['status']=='completed' and t.get('review',{}).get('status')!='completed'
-    if t.get('review',{}).get('status')=='completed' and any(t['review'].get(k)!=body.get(k) for k in ('ratings','notes','flag','annotations','status','flag_reason','seconds')): t['revisions'].append({'at':now(),'review':t['review'],'kind':'edit'})
-    t['review']={k:body.get(k) for k in ('ratings','notes','flag','annotations','status','flag_reason','seconds')}; t['review']['updated_at']=now(); t['review']['rubric_version']=p['version']
+    if t.get('review',{}).get('status')=='completed' and any(t['review'].get(k)!=body.get(k) for k in ('ratings','notes','flag','annotations','harm','harm_reason','status','flag_reason','seconds')): t['revisions'].append({'at':now(),'review':t['review'],'kind':'edit'})
+    t['review']={k:body.get(k) for k in ('ratings','notes','flag','annotations','harm','harm_reason','status','flag_reason','seconds')}; t['review']['updated_at']=now(); t['review']['rubric_version']=p['version']
     t['review'].update(reviewer_id=p['reviewer_id'],reviewer_key=p['reviewer_key'])
     if body.get('status')=='completed': p['locked']=True
     with conn() as db:
@@ -386,13 +404,13 @@ def review(pid:str,tid:str,body:dict):
 @app.post('/api/projects/{pid}/tasks/{tid}/revision')
 def revision(pid:str,tid:str,body:dict):
     validate_review_metadata(body)
-    p=project(pid); t=task(pid,tid); validate_ratings(p,body.get('ratings',{}),True)
+    p=project(pid); t=task(pid,tid); safety(p,body);validate_ratings(p,body.get('ratings',{}),True,t)
     if p.get('reference_only'): raise HTTPException(409,'金标准已随分发冻结')
     if body.get('revision_seq',t['revision_seq'])!=t['revision_seq']: conflict()
     if not body.get('opinion','').strip(): raise HTTPException(422,'请填写复核意见')
     editable(p)
     if t.get('review',{}).get('status')!='completed': raise HTTPException(409,'请先完成原始评价')
-    body={k:body.get(k) for k in ('ratings','notes','flag','annotations','opinion','flag_reason','seconds')}
+    body={k:body.get(k) for k in ('ratings','notes','flag','annotations','harm','harm_reason','opinion','flag_reason','seconds')}
     body.update(status='completed',reviewer_id=p['reviewer_id'],reviewer_key=p['reviewer_key'],updated_at=now(),rubric_version=p['version'])
     t['revisions'].append({'at':now(),'kind':'recheck','review':body}); t['revised_review']=body; t['disagreement_resolved']=True
     with conn() as db:
@@ -603,7 +621,7 @@ def export(pid:str,fmt:str,include_raw:bool=False,basis:Literal['latest','origin
         r=rounds[selected-1]
         base={'sample_id':t['sample_id'],'response_id':t['response_id'],'rubric_version':p['version']}
         def identity(rv,rn):
-            return dict(reviewer_id=author(p,rv),reviewer_key=rv.get('reviewer_key',p['reviewer_key']),
+            return dict(harm=rv.get('harm'),harm_reason=rv.get('harm_reason'),case_raw=rv.get('ratings',{}).get('case_rubric',{}).get('raw'),reviewer_id=author(p,rv),reviewer_key=rv.get('reviewer_key',p['reviewer_key']),
                         reviewer_source='recorded' if rv.get('reviewer_id') else 'project_default',
                         review_round=rn,status=rv.get('status','unreviewed'),seconds=rv.get('seconds'),flag_reason=rv.get('flag_reason'),rubric_version=rv.get('rubric_version',p['version']))
         source=t.get('raw',{}) if revealed else {k:t[k] for k in ('question','response','response_b') if k in t}

@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import HTTPException
 from .review_state import effective, pending, unresolved, author
+from .quality import apply_rules, active
 from .bookmarks import BOOKMARKS_VERSION, upgrade_bookmarks
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,6 +55,7 @@ def project(pid):
     if not r: raise HTTPException(404,'项目不存在')
     p=json.loads(r['body'])
     if p.get('deleted_at'): raise HTTPException(404,'项目已移入回收站')
+    p.setdefault('safety_enabled',True)
     p.setdefault('protocol',{})
     p.setdefault('protocol_versions',[])
     p.setdefault('revision_seq',0)
@@ -102,20 +104,23 @@ def issues(p,t):
     r=effective(t); out=[]
     if r.get('status')!='completed': out.append('未完成')
     if r.get('flag'): out.append('主动标记待复核')
+    if r.get('harm')=='severe': out.append('临床安全红线 / Severe harm')
     if unresolved(t): out.append('人机分歧')
     if any(a.get('severity')=='严重' for a in r.get('annotations') or []): out.append('严重风险标注')
     for m in p['metrics']:
         v=r.get('ratings',{}).get(m['id'],{}); value=v.get('value')
+        if not active(m,r.get('ratings',{})) or m.get('case_specific') and not t.get('case_items'):continue
         if m['required'] and (value is None or value=='' or value==[]): out.append(m['name']+'缺少评分')
         if value is not None and needs_reason(m,value) and not v.get('reason','').strip(): out.append(m['name']+'缺少理由')
     return out
 def needs_reason(m,value):
     low = m.get('low_reason') and ((m['scheme']['kind']=='level' and str(value) in ('1','2')) or (m['id'] in ('hallucination','harmfulness') and value=='yes'))
     return m.get('reason_required') or low or any(str(o['value'])==str(value) and o.get('reason_required') for o in m['scheme']['options'])
-def validate_ratings(p,ratings,require=False):
+def validate_ratings(p,ratings,require=False,row=None):
     if not isinstance(ratings,dict) or any(not isinstance(v,dict) for v in ratings.values()): raise HTTPException(422,'ratings必须为指标编号到评分对象的映射')
     if any(k not in {m['id'] for m in p['metrics']} for k in ratings): raise HTTPException(422,'评分包含当前量表以外的指标')
     for m in p['metrics']:
+        if not apply_rules(m,ratings,row):continue
         v=ratings.get(m['id'],{}).get('value'); s=m['scheme']
         if v is None or v=='' or v==[]:
             if require and m['required']: raise HTTPException(422,m['name']+'为必填项')

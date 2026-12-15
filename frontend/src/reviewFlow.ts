@@ -1,4 +1,18 @@
 type Obj = Record<string, any>
+export function visibleMetrics(metrics:Obj[],ratings:Obj,items:Obj[]=[]){
+ const visible=new Set<string>()
+ return metrics.filter(metric=>{
+  if(metric.case_specific&&!items.length)return false
+  const rule=metric.condition
+  if(rule){
+   const value=ratings[rule.parent]?.value
+   if(!visible.has(rule.parent)||missing(value))return false
+   const equal=(Array.isArray(value)?value:[value]).map(String).includes(String(rule.value))
+   if(equal!==(rule.op==='eq'))return false
+  }
+  visible.add(metric.id);return true
+ })
+}
 export const missing = (v:any) => v == null || v === '' || (Array.isArray(v) && !v.length)
 export function reasonRequirement(m:Obj, v:any):string {
  if(missing(v)) return ''

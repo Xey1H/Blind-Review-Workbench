@@ -5,6 +5,7 @@ import json
 from collections import Counter
 from fastapi import HTTPException
 from .storage import uid
+from .quality import rubric
 
 MATERIAL = ('question','response','response_b','context','reference_answer','evidence',
             'references','specialty','instructions','rubric','conversation','labs')
@@ -47,7 +48,7 @@ def prepare_import(project, existing, rows, body):
     tasks, errors = [], []
     for i,row in enumerate(rows):
         sid = text(row.get(mapping['sample_id'])).strip() if mapping.get('sample_id') else f'{token[:8]}-{i+1:04}'
-        columns = answers
+        columns = [field for field in answers if text(row.get(field)).strip()] if body.get('skip_blank') else answers
         if not pair and body.get('randomize') and len(columns)>1:
             columns=rng.sample(columns,len(columns))
         required = [mapping['question'], *columns]
@@ -56,6 +57,7 @@ def prepare_import(project, existing, rows, body):
             errors.append(f"第 {i+1} 条缺少 {', '.join(missing) or '样本编号'}")
             continue
         choices=[(b,a) if balance and orders[j][i] else (a,b) for j,(a,b) in enumerate(pairs)] if pair else [(col,None) for col in columns]
+        if pair and body.get('skip_blank'): choices=[entry for entry in choices if all(field in columns for field in entry)]
         if pair and body.get('randomize'): rng.shuffle(choices)
         for j,(col,second) in enumerate(choices):
             source = text(row.get(mapping['response_id'])).strip() if len(answers)==1 and mapping.get('response_id') else f'R{j+1:02}'
@@ -74,6 +76,8 @@ def prepare_import(project, existing, rows, body):
                      source_row=i+1,source_answer=col,source_id=source,raw=row,review={},revisions=[],ai_records=[])
             if pair:
                 t.update(response_b=text(row[second]),source_answer_b=second)
+            items=rubric(t.get('rubric'))
+            if items:t['case_items']=items
             tasks.append(t)
     if errors:
         raise HTTPException(422, {'message':f'发现 {len(errors)} 处问题，本批未导入','errors':errors})

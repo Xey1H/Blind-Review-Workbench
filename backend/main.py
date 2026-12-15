@@ -15,12 +15,13 @@ from .bookmarks import BOOKMARKS_VERSION, default_bookmarks
 from .review_checklist import build_checklist, checklist_sheets
 from typing import Literal
 
+from .storage import conflict, freeze_protocol, write_review
 from .storage import (ROOT, DATA, DB, now, uid, dump, conn, audit, project, save_project,
                       tasks, task, save_task, issues, validate_ratings, effective, pending, author, editable, anonymize_legacy)
 from .research import router as research_router, report, mapping_rows, packages
 from .comparison import report as compare
 from .archives import download, checkpoint
-from .materials import prepare_import
+from .materials import MATERIAL, prepare_import
 
 from .privacy import scan, stage, staged
 from .version import VERSION, REVIEWER
@@ -36,6 +37,9 @@ async def lifespan(app):
 
 
 app=FastAPI(title='BioReview',version=VERSION,lifespan=lifespan)
+from .registry import router as registry_router, capture_errors, mix_anchors
+app.middleware('http')(capture_errors)
+app.include_router(registry_router)
 app.include_router(research_router)
 app.include_router(release_router)
 if REVIEWER:
@@ -102,11 +106,22 @@ def list_projects():
     with conn() as db:
         counts={pid:(issued,received) for pid,issued,received in db.execute(
             'SELECT project_id,count(*),count(result) FROM packages GROUP BY project_id')}
+        summaries={row['project_id']:row for row in db.execute("""
+            SELECT project_id,count(*) AS total,
+            sum(json_extract(body,'$.review.status') IS 'completed') AS completed,
+            sum(coalesce(json_extract(body,'$.revised_review.flag'),json_extract(body,'$.review.flag'),0)
+                OR (coalesce(json_extract(body,'$.disagreement'),0) AND NOT coalesce(json_extract(body,'$.disagreement_resolved'),0))) AS flagged,
+            max(json_extract(body,'$.review') NOT IN ('{}','null')) AS started,
+            max(json_extract(body,'$.sample_id') LIKE 'DEMO-%') AS demo
+            FROM tasks GROUP BY project_id""")}
     for p in ps:
         p['issued'],p['received']=counts.get(p['id'],(0,0))
-        p.update(project(p['id'])); ts=tasks(p['id']); p['total']=len(ts); p['completed']=sum(t.get('review',{}).get('status')=='completed' for t in ts); p['flagged']=sum(pending(t) for t in ts)
-        p['started']=any(t.get('review') for t in ts)
-        if not p.get('demo') and p.get('description')=='虚构演示材料，仅用于软件体验，不用于临床决策。' and any(t['sample_id'].startswith('DEMO-') for t in ts):
+        if p.get('bookmarks_version',0)<BOOKMARKS_VERSION or 'reviewer_key' not in p or 'bookmarks' not in p:
+            p.update(project(p['id']))
+        summary=summaries.get(p['id'])
+        for field in ('total','completed','flagged'): p[field]=summary[field] if summary else 0
+        p['started']=bool(summary and summary['started'])
+        if not p.get('demo') and p.get('description')=='虚构演示材料，仅用于软件体验，不用于临床决策。' and summary and summary['demo']:
             p['demo']=True
     return sorted(map(public_project,ps),key=lambda p:p['updated_at'],reverse=True)
 class ProjectIn(BaseModel):
@@ -127,6 +142,21 @@ def get_project(pid:str): return public_project(project(pid))
 @app.patch('/api/projects/{pid}')
 def patch_project(pid:str,body:dict):
     p=project(pid)
+    expected=body.pop('revision_seq',p['revision_seq'])
+    stamp=p.get('updated_at')
+    if expected!=p['revision_seq']: conflict()
+    if 'protocol' in body:
+        editable(p)
+        if p['protocol_versions'] or p['locked']: raise HTTPException(409,'方案已冻结 / Protocol frozen')
+        fields=body['protocol']
+        if not isinstance(fields,dict) or not all(isinstance(value,str) and len(value)<=4000 for value in fields.values()):
+            raise HTTPException(422,'方案格式无效 / Invalid protocol')
+        p['protocol']=fields
+    if 'supplement' in body:
+        note=body['supplement']
+        if not p['protocol_versions'] or not isinstance(note,str) or not 0<len(note.strip())<=4000:
+            raise HTTPException(422,'补充说明无效 / Invalid amendment')
+        p['protocol_versions'].append(dict(version=len(p['protocol_versions'])+1,at=now(),note=note.strip()))
     if p.get('revealed_at') and 'mode' in body: raise HTTPException(409,'已揭盲，不能切换评价模式')
     if p.get('assignment') and set(body)-{'position','bookmarks','glossary'}:
         raise HTTPException(409,'分发任务的评审身份、材料和量表已固定')
@@ -175,7 +205,19 @@ def patch_project(pid:str,body:dict):
             raise HTTPException(422,'请填写 1 到 80 项错误类型')
     for k in ('name','description','reviewer_id','metrics','position','mode','bookmarks','error_types','glossary'):
         if k in body: p[k]=body[k]
-    save_project(p); audit(pid,'project_update',{'fields':list(body)}); return public_project(p)
+    with conn() as db:
+        db.execute('BEGIN IMMEDIATE')
+        latest=json.loads(db.execute('SELECT body FROM projects WHERE id=?',(pid,)).fetchone()[0])
+        if set(body)=={'position'}:
+            latest['position']=p['position']
+            p=latest
+        else:
+            if latest.get('updated_at')!=stamp or latest.get('revision_seq',0)!=expected: conflict()
+            p.update(revision_seq=expected+1,updated_at=now())
+        db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
+        db.execute('INSERT INTO audit(project_id,at,action,body) VALUES(?,?,?,?)',
+                   (pid,now(),'protocol_amend' if 'supplement' in body else 'project_update',dump({'fields':list(body)})))
+    return public_project(p)
 @app.delete('/api/projects/{pid}')
 def delete_project(pid:str):
     p=project(pid); p['deleted_at']=now(); save_project(p); audit(pid,'trash')
@@ -248,6 +290,9 @@ def import_rows(pid:str,body:dict):
     if any(b['token']==token for b in p.get('imports',[])): raise HTTPException(409,'该批次已导入')
     rows,filename,content=staged(pid,token)
     ts, batch=prepare_import(p, tasks(pid), rows, body)
+    if body.get('anchor_source'):
+        mix_anchors(ts,body['anchor_source'],body.get('anchor_percent'),batch['seed'])
+        batch['count']=len(ts)
     if body.get('preview_only'): return {'count':len(ts),'examples':[public_task(t) for t in ts[:3]]}
     (folder/(token+'.raw')).write_bytes(content)
     (folder/(token+'.meta')).write_text(dump({'filename':filename}),encoding='utf-8')
@@ -277,7 +322,7 @@ def get_attachment(pid:str,name:str):
     p=project(pid)
     if name not in [a['file'] for a in p['attachments']]: raise HTTPException(404)
     return FileResponse(DATA/pid/name)
-def public_task(t): return {k:v for k,v in t.items() if k not in ('raw','source_id','source_answer','source_answer_b','source_token','source_row','metadata')}
+def public_task(t): return {k:v for k,v in t.items() if k not in ('anchor','raw','source_id','source_answer','source_answer_b','source_token','source_row','metadata')}
 @app.get('/api/projects/{pid}/tasks')
 def get_tasks(pid:str):
     p=project(pid)
@@ -297,6 +342,7 @@ def review(pid:str,tid:str,body:dict):
     p=project(pid); t=task(pid,tid)
     editable(p)
     validate_review_metadata(body)
+    if body.get('revision_seq',t['revision_seq'])!=t['revision_seq']: conflict()
     if body.get('status') not in ('draft','completed'): raise HTTPException(422,'评价状态无效')
     if p.get('reference_only'): raise HTTPException(409,'金标准已随分发冻结')
     if t.get('human_locked') or t.get('revised_review'): raise HTTPException(409,'原始评分已锁定，请使用复核保存')
@@ -321,8 +367,8 @@ def review(pid:str,tid:str,body:dict):
         editable(latest)
         if latest.get('deleted_at') or latest.get('reference_only') or latest['metrics']!=p['metrics']: raise HTTPException(409,'项目状态已改变，请重新打开')
         latest.update(updated_at=now(),locked=latest['locked'] or p['locked'])
-        if not db.execute('UPDATE tasks SET body=? WHERE id=? AND project_id=?',(dump(t),tid,pid)).rowcount:
-            raise HTTPException(409,'任务已被移除')
+        if new_submission: freeze_protocol(latest)
+        write_review(db,pid,t)
         db.execute('UPDATE projects SET body=? WHERE id=?',(dump(latest),pid))
         db.execute('INSERT INTO audit(project_id,at,action,body) VALUES(?,?,?,?)',
                    (pid,now(),'review_save',dump(dict(task=tid,status=body['status'],reviewer=p['reviewer_id']))))
@@ -340,13 +386,18 @@ def revision(pid:str,tid:str,body:dict):
     validate_review_metadata(body)
     p=project(pid); t=task(pid,tid); validate_ratings(p,body.get('ratings',{}),True)
     if p.get('reference_only'): raise HTTPException(409,'金标准已随分发冻结')
+    if body.get('revision_seq',t['revision_seq'])!=t['revision_seq']: conflict()
     if not body.get('opinion','').strip(): raise HTTPException(422,'请填写复核意见')
     editable(p)
     if t.get('review',{}).get('status')!='completed': raise HTTPException(409,'请先完成原始评价')
     body={k:body.get(k) for k in ('ratings','notes','flag','annotations','opinion','flag_reason','seconds')}
     body.update(status='completed',reviewer_id=p['reviewer_id'],reviewer_key=p['reviewer_key'],updated_at=now(),rubric_version=p['version'])
     t['revisions'].append({'at':now(),'kind':'recheck','review':body}); t['revised_review']=body; t['disagreement_resolved']=True
-    save_task(pid,t); audit(pid,'recheck',{'task':tid}); return public_task(t)
+    with conn() as db:
+        db.execute('BEGIN IMMEDIATE')
+        editable(project(pid))
+        write_review(db,pid,t)
+    audit(pid,'recheck',{'task':tid}); return public_task(t)
 
 def get_settings():
     with conn() as db: r=db.execute("SELECT body FROM settings WHERE id='api'").fetchone()
@@ -420,7 +471,7 @@ async def generate(pid:str,body:dict):
         raise HTTPException(409,'接口地址变化，请重新确认')
     answer=await call_model([{'role':'user','content':question}],model=body['model'])
     audit(pid,'generate',{'model':body['model'],'index':i})
-    return {'answer':answer,'question':question}
+    return {'answer':answer,'question':question,'case':{key:rows[i][key] for key in (*MATERIAL,'sample_id') if key not in ('response','response_b') and key in rows[i]}}
 
 @app.post('/api/settings/test')
 async def test_api(): return await call_model([{'role':'user','content':'Return JSON: {"connected":true}'}])

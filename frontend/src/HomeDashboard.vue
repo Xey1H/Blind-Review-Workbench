@@ -18,7 +18,7 @@ let bookmarkSaveQueue=Promise.resolve()
 let saveTimer:ReturnType<typeof setTimeout>|undefined,timeTimer:ReturnType<typeof setInterval>,resourceTimer:ReturnType<typeof setInterval>
 watch(()=>props.current?.id,()=>{bookmarkStatus.value='';const next=props.current?.bookmarks||[];if(JSON.stringify(next)!==JSON.stringify(projectBookmarks.value))projectBookmarks.value=JSON.parse(JSON.stringify(next))},{immediate:true})
 watch(projectBookmarks,()=>{if(!props.current?.id||JSON.stringify(projectBookmarks.value)===JSON.stringify(props.current.bookmarks||[]))return;bookmarkStatus.value='等待保存…';const pid=props.current.id;const links=JSON.parse(JSON.stringify(projectBookmarks.value));clearTimeout(pendingBookmarks.get(pid)?.timer);pendingBookmarks.set(pid,{links,timer:setTimeout(()=>{pendingBookmarks.delete(pid);queueBookmarks(pid,links)},350)})},{deep:true})
-function queueBookmarks(pid:string,links:Obj[]){bookmarkSaveQueue=bookmarkSaveQueue.then(async()=>{try{bookmarkStatus.value='保存中…';saved.value='保存书签中…';const p=await request('/projects/'+pid,{method:'PATCH',body:JSON.stringify({bookmarks:links})});emit('bookmarks-change',pid,p.bookmarks);saved.value='已保存';if(props.current?.id===pid)bookmarkStatus.value='已保存'}catch(e){saved.value='书签保存失败';if(props.current?.id===pid)bookmarkStatus.value='保存失败，请重试';fail(e)}});return bookmarkSaveQueue}
+function queueBookmarks(pid:string,links:Obj[]){bookmarkSaveQueue=bookmarkSaveQueue.then(async()=>{try{bookmarkStatus.value='保存中…';saved.value='保存书签中…';const p=await request('/projects/'+pid,{method:'PATCH',body:JSON.stringify({bookmarks:links,revision_seq:props.current?.revision_seq??0})});emit('bookmarks-change',pid,p.bookmarks,p.revision_seq);saved.value='已保存';if(props.current?.id===pid)bookmarkStatus.value='已保存'}catch(e){saved.value='书签保存失败';if(props.current?.id===pid)bookmarkStatus.value='保存失败，请重试';fail(e)}});return bookmarkSaveQueue}
 async function flushBookmarks(){for(const [pid,pending] of pendingBookmarks){clearTimeout(pending.timer);queueBookmarks(pid,pending.links)}pendingBookmarks.clear();await bookmarkSaveQueue}
 async function finishEditor(){await flushBookmarks();await save();editor.value=false}
 const groups:Obj={projects:{name:'评审项目',en:'Projects',description:'项目卡片、进度和继续评审'},workspace:{name:'评审工作空间',en:'Review workspace',description:'导入、量表与盲评工作台'},results:{name:'评审工具',en:'Results & tools',description:'清单、复核、协作与备份'}}
@@ -26,7 +26,15 @@ const infoWidgets=[{id:'resources',name:'系统资源',description:'CPU、内存
 const backgrounds=[{name:'月夜天台（默认）',url:defaultBackground},{name:'远山',url:'/backgrounds/ridge.svg'},{name:'沙丘',url:'/backgrounds/dunes.svg'},{name:'森林',url:'/backgrounds/forest.svg'},{name:'纯色',url:''}]
 const isDashboard=computed(()=>props.view==='projects'||props.view==='project')
 const practiceOnly=computed(()=>props.reviewerOnly&&props.current?.demo==='starter')
-const visibleGroups=computed(()=>props.view==='projects'?['projects']:practiceOnly.value?['workspace']:ui.value.order.filter((g:string)=>['workspace','results'].includes(g)&&ui.value.widgets[g]))
+const copy=(zh:string,en:string)=>props.language==='en'?en:zh
+const phases=[
+ ['01 研究设计与准备','01 Study design & preparation',['import','config','project-settings']],
+ ['02 校准与人工盲评','02 Calibration & blind review',['workbench','checklist']],
+ ['03 多人协作与仲裁','03 Collaboration & adjudication',['research']],
+ ['04 揭盲与研究结果','04 Unblinding & results',['checks','export']]
+] as const
+const lifecycle=computed(()=>props.view==='project'&&!practiceOnly.value&&!props.current?.assignment)
+const visibleGroups=computed(()=>props.view==='projects'?['projects']:lifecycle.value?phases.map((_,index)=>String(index)):['workspace'])
 const projectGroups=computed(()=>Object.fromEntries(Object.entries(groups).filter(([id])=>id!=='projects')))
 const showBookmarkRail=computed(()=>props.view==='workbench'&&!!props.current&&projectBookmarks.value.length>0)
 const editorTabs=computed(()=>props.view==='workbench'?{bookmarks:'书签'}:{background:'背景与主题',widgets:'组件',layout:'布局'})
@@ -37,7 +45,7 @@ const activePalette=computed(()=>Object.hasOwn(palettes.value,ui.value.palette)?
 const style=computed(()=>{const hex=palettes.value[activePalette.value];const rgb=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16));const mix=(base:number[],amount:number)=>rgb.map((v,i)=>Math.round(v*amount+base[i]*(1-amount))).join(',');return {'--hp-palette':hex,'--hp-card-rgb':mix(isDark.value?[15,23,35]:[248,250,252],isDark.value?.22:.06),'--hp-cell-rgb':mix(isDark.value?[5,12,25]:[218,226,237],.15),'--hp-accent':isDark.value?'#93c5fd':hex,'--hp-width':ui.value.width+'px','--hp-columns':ui.value.columns,'--hp-card-alpha':ui.value.cardOpacity/100,'--hp-card-blur':ui.value.cardBlur+'px','--hp-overlay':ui.value.overlay/100,'--hp-bg-filter':`blur(${ui.value.blur}px) brightness(${ui.value.brightness}%) saturate(${ui.value.saturation}%)`}})
 const totals=computed(()=>{if(props.view==='projects')return workload.value.reduce((s,p)=>({total:s.total+p.total,completed:s.completed+p.completed,flagged:s.flagged+p.flagged}),{total:0,completed:0,flagged:0});const p=props.projects.find(p=>p.id===props.current?.id);return {total:p?.total||0,completed:p?.completed||0,flagged:p?.flagged||0}})
 const clock=computed(()=>now.value.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:ui.value.timezone}))
-const day=computed(()=>now.value.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long',timeZone:ui.value.timezone}))
+const day=computed(()=>now.value.toLocaleDateString(copy('zh-CN','en-US'),{month:'long',day:'numeric',weekday:'long',timeZone:ui.value.timezone}))
 const greeting=computed(()=>{const hour=Number(clock.value.split(':')[0]);return hour<12?'早上好':hour<18?'下午好':'晚上好'})
 const archive=ref(false)
 const activeProjects=computed(()=>props.projects.filter(p=>!p.revealed_at))
@@ -52,6 +60,7 @@ watch(()=>props.projects.length,(_,before)=>{
  if(!props.projects.length||props.projects.length===activeProjects.value.length)archive.value=false
 })
 function projectLabel(p:Obj){
+ if(props.language==='en')return p.assignment?'Assignment':p.revealed_at?'Unblinded':p.demo?'Example':p.issued?'Team review':!p.total?'Awaiting import':p.completed===p.total?'Complete':'In progress'
  const labels=[]
  if(p.demo)labels.push('示例')
  if(p.pilot)labels.push('预评审')
@@ -61,8 +70,8 @@ function projectLabel(p:Obj){
  return labels.join(' · ')||(p.total?p.completed===p.total?'已评完':'进行中':'待导入')
 }
 function projectSummary(p:Obj){
- const date=new Date(p.updated_at||p.created_at).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})
- return p.description||'评审者 '+p.reviewer_id+' · 更新于 '+date
+ const date=new Date(p.updated_at||p.created_at).toLocaleDateString(copy('zh-CN','en-US'),{month:'long',day:'numeric'})
+ return p.description||copy('评审者 ','Reviewer ')+p.reviewer_id+copy(' · 更新于 ',' · Updated ')+date
 }
 const info=computed(()=>props.projects.find(p=>p.id===props.current?.id)||props.current||{})
 const practicing=computed(()=>props.current?.demo==='starter'&&!props.current.revealed_at&&!info.value.issued)
@@ -87,8 +96,8 @@ const cards=computed<Record<string,Array<{id:string,name:string,icon:any,color:s
  const assigned=p.assignment
  const {total,completed,flagged}=totals.value
  const en=props.language==='en'
- const reviewHint=p.revealed_at?'已揭盲 · 只读':!total?'等待导入':completed===total?'已完成':completed+' / '+total+' 已完成'
- const step=(id:string,name:string,english:string,icon:any,color:string,hint:string)=>({id,name:en?english:name,icon,color,hint})
+ const reviewHint=en?(p.revealed_at?'Read only':`${completed} / ${total}`):p.revealed_at?'已揭盲 · 只读':!total?'等待导入':completed===total?'已完成':completed+' / '+total+' 已完成'
+ const step=(id:string,name:string,english:string,icon:any,color:string,hint:string)=>({id,name:en?english:name,icon,color,hint:en&&id!=='workbench'?'':hint})
  return {
   workspace:practiceOnly.value?[
     step('workbench','盲评工作台','Blind review',BookOpen,'#60a5fa',reviewHint),
@@ -117,7 +126,12 @@ const cards=computed<Record<string,Array<{id:string,name:string,icon:any,color:s
 const progress=(p:Obj)=>p.total?Math.round(p.completed/p.total*100):0
 const hostname=(url:string)=>{try{return new URL(url).hostname}catch{return url}}
 const bytes=(n:number)=>n?(n/1024**3).toFixed(1)+' GiB':'—'
-const title=(g:string)=>props.language==='en'?groups[g].en:groups[g].name
+function phaseCards(group:string){
+ if(!lifecycle.value)return cards.value[group]
+ const all=Object.values(cards.value).flat()
+ return phases[Number(group)][2].map(id=>all.find(item=>item.id===id)!)
+}
+const title=(g:string)=>lifecycle.value?phases[Number(g)][props.language==='en'?1:0]:props.language==='en'?groups[g].en:groups[g].name
 function fail(e:any){emit('error',e.message||String(e))}
 async function request(path:string,init:RequestInit={}){const r=await fetch('/api'+path,{...init,headers:init.body instanceof FormData?{}:{'Content-Type':'application/json'}});if(!r.ok){let b;try{b=await r.json()}catch{}throw new Error(typeof b?.detail==='string'?b.detail:'保存失败，请重试')}return r.json()}
 async function save(){try{saved.value='保存中…';await request('/appearance',{method:'PUT',body:JSON.stringify(ui.value)});saved.value='已保存'}catch(e){saved.value='保存失败';fail(e)}}
@@ -151,41 +165,41 @@ onBeforeUnmount(()=>{void flushBookmarks();window.removeEventListener('keydown',
      <div class="hp-resource"><HardDrive :size="21"/><div><div><span>{{resource.disk_free?(resource.disk_free/1024**4).toFixed(2)+' TiB':'—'}}</span><span>{{language==='en'?'Free':'可用'}}</span></div><div><span>{{resource.disk_total?(resource.disk_total/1024**4).toFixed(2)+' TiB':'—'}}</span><span>{{language==='en'?'Total':'总量'}}</span></div><i><b :style="{width:(resource.disk_percent||0)+'%'}"></b></i></div></div>
      </template>
      <div v-else-if="activeProjects.length" class="hp-workload">
-      <strong v-if="!studyProjects.length">示例练习</strong>
-      <strong v-else-if="totals.total>totals.completed">{{workload.filter(p=>p.total>p.completed).length}} 个项目待继续</strong>
-      <strong v-else-if="!totals.flagged">{{totals.total?'评审已完成':'等待导入材料'}}</strong>
-      <span v-if="totals.total>totals.completed">剩余 {{totals.total-totals.completed}} 条</span><span v-if="totals.flagged">{{totals.flagged}} 条待复核</span>
+      <strong v-if="!studyProjects.length">{{copy('示例练习','Practice')}}</strong>
+      <strong v-else-if="totals.total>totals.completed">{{workload.filter(p=>p.total>p.completed).length}}{{copy(' 个项目待继续',' projects in progress')}}</strong>
+      <strong v-else-if="!totals.flagged">{{totals.total?copy('评审已完成','Review complete'):copy('等待导入材料','Awaiting import')}}</strong>
+      <span v-if="totals.total>totals.completed">{{copy('剩余 ','Remaining: ')}}{{totals.total-totals.completed}}{{copy(' 条','')}}</span><span v-if="totals.flagged">{{totals.flagged}}{{copy(' 条待复核',' flagged')}}</span>
      </div>
      <a class="hp-github-link" href="https://github.com/Xey1H/Blind-Review-Workbench" target="_blank" rel="noopener noreferrer" aria-label="打开 GitHub 仓库（新标签页）" title="GitHub · Xey1H/Blind-Review-Workbench"><Github :size="22" aria-hidden="true"/></a>
     </div>
     <div v-if="ui.widgets.datetime" class="hp-clock"><Clock :size="24"/><div><strong>{{clock}}</strong><span>{{day}}</span></div></div>
     <button class="hp-header-settings" aria-label="刷新首页数据" title="刷新数据" :disabled="busy" @click="emit('refresh');if(ui.widgets.resources)refreshResources()"><RefreshCw :size="16"/></button>
    </header>
-   <div v-if="isDashboard" class="hp-titlebar"><div><Activity :size="25"/><h1 v-if="view==='project'&&practiceOnly">{{current?.name}}</h1><template v-else-if="view==='project'"><h1><button class="hp-edit-title"  title="编辑项目资料" @click="emit('navigate','project-settings')">{{current?.name}} <Pencil :size="15"/></button></h1><button class="hp-edit-id" title="打开项目设置" @click="emit('navigate','project-settings')">{{current?.reviewer_id}}</button></template><h1 v-else>{{reviewerOnly?'BioReview · 评审端':ui.title}}</h1></div><div class="hp-title-actions"><button v-if="view==='project'" class="hp-back-projects" @click="emit('home')"><ChevronLeft :size="15"/>全部项目</button><button @click="emit('language')">{{language==='en'?'中文':'EN'}}</button><button aria-label="切换明暗主题" :title="isDark?'切换浅色':'切换深色'" @click="ui.theme=isDark?'light':'dark'"><Sun v-if="isDark" :size="17"/><Moon v-else :size="17"/></button><button :aria-label="language==='en'?'Customize dashboard':'自定义首页'" :title="language==='en'?'Appearance, widgets and layout':'背景、组件与布局'" @click="showEditor()"><SlidersHorizontal :size="16"/></button><button v-if="view==='projects'" @click="emit('navigate','settings')"><Settings :size="16"/>{{reviewerOnly?'软件更新':'API 与软件设置'}}</button><button v-if="view==='projects'" @click="emit('navigate','library')"><FolderOpen :size="16"/>导入与回收站</button><button v-if="view==='projects'&&!reviewerOnly" class="hp-create" @click="emit('new')"><Plus :size="15"/>{{language==='en'?'New project':'新建项目'}}</button></div></div>
+   <div v-if="isDashboard" class="hp-titlebar"><div><Activity :size="25"/><h1 v-if="view==='project'&&(practiceOnly||current?.assignment)">{{current?.name}}</h1><template v-else-if="view==='project'"><h1><button class="hp-edit-title"  title="编辑项目资料" @click="emit('navigate','project-settings')">{{current?.name}} <Pencil :size="15"/></button></h1><button class="hp-edit-id" title="打开项目设置" @click="emit('navigate','project-settings')">{{current?.reviewer_id}}</button></template><h1 v-else>{{reviewerOnly?'BioReview · 评审端':ui.title}}</h1></div><div class="hp-title-actions"><button v-if="view==='project'" class="hp-back-projects" @click="emit('home')"><ChevronLeft :size="15"/>{{copy('全部项目','Projects')}}</button><button @click="emit('language')">{{language==='en'?'中文':'EN'}}</button><button aria-label="切换明暗主题" :title="isDark?'切换浅色':'切换深色'" @click="ui.theme=isDark?'light':'dark'"><Sun v-if="isDark" :size="17"/><Moon v-else :size="17"/></button><button :aria-label="language==='en'?'Customize dashboard':'自定义首页'" :title="language==='en'?'Appearance, widgets and layout':'背景、组件与布局'" @click="showEditor()"><SlidersHorizontal :size="16"/></button><button v-if="view==='projects'" @click="emit('navigate','settings')"><Settings :size="16"/>{{reviewerOnly?copy('软件更新','Updates'):copy('API 与软件设置','API & settings')}}</button><button v-if="view==='projects'" @click="emit('navigate','library')"><FolderOpen :size="16"/>{{copy('导入与回收站','Import & trash')}}</button><button v-if="view==='projects'&&!reviewerOnly" class="hp-create" @click="emit('new')"><Plus :size="15"/>{{language==='en'?'New project':'新建项目'}}</button></div></div>
    <div v-if="isDashboard&&ui.widgets.greeting" class="hp-greeting"><h2>{{greeting}}，{{current?.reviewer_id||'研究者'}}。</h2></div>
-   <header v-if="!isDashboard" class="hp-function-header"><button class="hp-return-project" @click="emit('back')"><ChevronLeft :size="18"/>{{['settings','library'].includes(view)?'全部项目':'返回项目'}}</button><div class="hp-function-breadcrumb"><span>{{['settings','library'].includes(view)?ui.title:current?.name||ui.title}}</span><template v-if="view==='workbench'"><ChevronRight :size="14"/><strong>{{functionLabel}}</strong></template></div><template v-if="['workbench','checklist','checks'].includes(view)"><button v-for="item in [['workbench','工作台'],['checklist','清单'],['checks','复核']].filter(item=>item[0]!==view)" class="hp-return-project" :disabled="busy" @click="emit('navigate',item[0])">{{item[1]}}</button></template><button v-if="view==='workbench'" class="hp-manage-bookmarks" aria-label="管理书签" @click="showEditor('bookmarks')"><BookOpen :size="15"/><span>管理书签</span></button><div class="hp-workspace-theme" role="group" :aria-label="language==='en'?'Workspace appearance':'工作区明暗模式'"><button type="button" :aria-pressed="ui.workspaceTheme!=='dark'" :aria-label="language==='en'?'Light workspace':'明亮工作区'" @click="setWorkspaceTheme('light')"><Sun :size="15"/>{{language==='en'?'Light':'明'}}</button><button type="button" :aria-pressed="ui.workspaceTheme==='dark'" :aria-label="language==='en'?'Dark workspace':'暗色工作区'" @click="setWorkspaceTheme('dark')"><Moon :size="15"/>{{language==='en'?'Dark':'暗'}}</button></div></header>
+   <header v-if="!isDashboard" class="hp-function-header"><button class="hp-return-project" @click="emit('back')"><ChevronLeft :size="18"/>{{['settings','library'].includes(view)?copy('全部项目','Projects'):copy('返回项目','Back to project')}}</button><div class="hp-function-breadcrumb"><span>{{['settings','library'].includes(view)?ui.title:current?.name||ui.title}}</span><template v-if="view==='workbench'"><ChevronRight :size="14"/><strong>{{functionLabel}}</strong></template></div><template v-if="['workbench','checklist','checks'].includes(view)"><button v-for="item in [['workbench',copy('工作台','Review')],['checklist',copy('清单','Checklist')],['checks',copy('复核','Checks')]].filter(item=>item[0]!==view&&(!current?.assignment||item[0]!=='checklist'))" class="hp-return-project" :disabled="busy" @click="emit('navigate',item[0])">{{item[1]}}</button></template><button v-if="view==='workbench'" class="hp-manage-bookmarks" aria-label="管理书签" @click="showEditor('bookmarks')"><BookOpen :size="15"/><span>{{copy('管理书签','Bookmarks')}}</span></button><div class="hp-workspace-theme" role="group" :aria-label="language==='en'?'Workspace appearance':'工作区明暗模式'"><button type="button" :aria-pressed="ui.workspaceTheme!=='dark'" :aria-label="language==='en'?'Light workspace':'明亮工作区'" @click="setWorkspaceTheme('light')"><Sun :size="15"/>{{language==='en'?'Light':'明'}}</button><button type="button" :aria-pressed="ui.workspaceTheme==='dark'" :aria-label="language==='en'?'Dark workspace':'暗色工作区'" @click="setWorkspaceTheme('dark')"><Moon :size="15"/>{{language==='en'?'Dark':'暗'}}</button></div></header>
    <slot v-if="!isDashboard" :workspace-dark="ui.workspaceTheme==='dark'" :set-theme="setWorkspaceTheme" :manage-bookmarks="()=>showEditor('bookmarks')"/>
    <div v-if="isDashboard" class="hp-groups">
     <section v-for="g in visibleGroups" :key="g" :class="['hp-group','hp-group-'+g,{'hp-dragging':dragged===g}]" @dragover.prevent @drop.prevent="dropGroup(g)">
-     <div v-if="ui.showHeaders" class="hp-group-heading"><h2 v-if="g==='projects'" class="hp-project-heading">{{title(g)}}</h2><button v-else class="hp-group-toggle" :aria-expanded="!ui.collapsed.includes(g)" @click="toggleGroup(g)"><h2>{{title(g)}}</h2><ChevronDown v-if="!ui.collapsed.includes(g)" :size="14"/><ChevronUp v-else :size="14"/></button><button v-if="visibleGroups.length>1" class="hp-group-handle" draggable="true" aria-label="拖动分组排序" title="拖动调整分组顺序" @dragstart="dragged=g" @dragend="dragged=''"><GripVertical :size="15"/></button></div>
+     <div v-if="ui.showHeaders" class="hp-group-heading"><h2 v-if="g==='projects'" class="hp-project-heading">{{title(g)}}</h2><button v-else class="hp-group-toggle" :aria-expanded="!ui.collapsed.includes(g)" @click="toggleGroup(g)"><h2>{{title(g)}}</h2><ChevronDown v-if="!ui.collapsed.includes(g)" :size="14"/><ChevronUp v-else :size="14"/></button><button v-if="!lifecycle&&visibleGroups.length>1" class="hp-group-handle" draggable="true" aria-label="拖动分组排序" title="拖动调整分组顺序" @dragstart="dragged=g" @dragend="dragged=''"><GripVertical :size="15"/></button></div>
      <div v-if="g==='projects'&&projects.length>activeProjects.length" class="hp-filter" role="group" aria-label="项目阶段">
-      <button :aria-pressed="!archive" @click="archive=false">进行中 · {{activeProjects.length}}</button>
-      <button :aria-pressed="archive" @click="archive=true">已归档 · {{projects.length-activeProjects.length}}</button>
+      <button :aria-pressed="!archive" @click="archive=false">{{copy('进行中','Active')}} · {{activeProjects.length}}</button>
+      <button :aria-pressed="archive" @click="archive=true">{{copy('已归档','Archived')}} · {{projects.length-activeProjects.length}}</button>
      </div>
      <div v-show="g==='projects'||!ui.collapsed.includes(g)||!ui.showHeaders">
       <div v-if="g==='projects'" class="hp-service-grid hp-project-grid">
        <div v-if="projects.length&&!shownProjects.length" class="hp-card hp-empty-project">{{archive?'暂无已揭盲项目':'暂无进行中的项目'}}</div>
        <button v-if="reviewerOnly&&!archive&&!projects.some(p=>p.assignment)" class="hp-card hp-empty-project" @click="emit('navigate','library')"><FolderOpen :size="25"/><div><strong>打开评审任务包</strong><p>导入 .brtask → 评分 → 回传结果</p></div></button>
        <article v-for="p in shownProjects"  :key="p.id" class="hp-card hp-project-card"><button class="hp-service-main" @click="emit('open',p.id)"><div><h3 :title="p.name">{{p.name}}</h3><p :title="projectSummary(p)">{{projectSummary(p)}}</p></div><span :class="['hp-status',{'hp-status-complete':p.total&&p.completed===p.total}]">{{projectLabel(p)}}</span></button><div class="hp-project-progress">
-        <span v-if="ui.showStats&&p.total">已完成 {{p.completed}} / {{p.total}}</span>
+        <span v-if="ui.showStats&&p.total">{{copy('已完成','Completed')}} {{p.completed}} / {{p.total}}</span>
         <i v-if="p.total" :title="progress(p)+'%'" :aria-label="progress(p)+'%'" role="progressbar" :aria-valuenow="progress(p)"><b :style="{width:progress(p)+'%'}"></b></i>
-        <span v-if="p.flagged" class="hp-flagged">{{p.flagged}} 条待复核</span>
+        <span v-if="p.flagged" class="hp-flagged">{{p.flagged}}{{copy(' 条待复核',' flagged')}}</span>
         <button :aria-label="'删除项目 '+p.name" title="删除项目" @click="emit('delete',p)"><Trash2 :size="12"/></button></div></article>
        <button v-if="!projects.length&&!reviewerOnly" :disabled="busy" class="hp-card hp-empty-project" @click="emit('demo')"><BookOpen :size="25"/><div><strong>用示例数据走一遍</strong></div><ArrowRight :size="18"/></button>
 
       </div>
       <div v-else class="hp-service-grid" :class="g==='results'?'hp-tools-grid':['hp-flow-grid',{'hp-assigned':current?.assignment||practiceOnly}]">
-       <article v-for="item in cards[g]" :key="item.id" class="hp-flow-card" :class="{'hp-card':g==='workspace','hp-next':nextStep===item.id,'hp-practice':practicing&&nextStep===item.id}">
+       <article v-for="item in phaseCards(g)" :key="item.id" class="hp-flow-card" :class="{'hp-card':lifecycle||g==='workspace','hp-next':nextStep===item.id,'hp-practice':practicing&&nextStep===item.id}">
         <button class="hp-service-main" :aria-current="nextStep===item.id?'step':undefined" @click="emit('navigate',item.id)">
          <span class="hp-service-icon" :style="{color:item.color}"><component :is="item.icon" :size="25"/></span>
          <div><h3>{{item.name}}</h3>

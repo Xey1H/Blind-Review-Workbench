@@ -13,9 +13,10 @@ from .version import REVIEWER
 from .privacy import encrypt, decrypt
 
 from .agreement import summarize
-from .archives import KEY, LIMIT, backup, checkpoint, decode, digest, download, encode, install
+from .archives import validate_snapshot, KEY, LIMIT, backup, checkpoint, decode, digest, download, encode, install
 from .bookmarks import default_bookmarks, BOOKMARKS_VERSION
 from .materials import MATERIAL
+from .storage import freeze_protocol
 from .storage import (DATA, audit, conn, dump, editable, effective, now, pending, project,
                       save_project, tasks, uid, validate_ratings)
 
@@ -73,7 +74,17 @@ def archive(pid:str):
 
 @router.post('/projects/{pid}/backup')
 def protected_backup(pid:str,body:dict):
-    return download(encrypt(backup(pid),body.get('password')),f'BioReview-{pid[:8]}.bioreview')
+    plain=backup(pid)
+    protected=encrypt(plain,body.get('password'))
+    restored=decrypt(protected,body.get('password'))
+    kind,snapshot_data,files=decode(restored)
+    try:
+        validate_snapshot(snapshot_data,files)
+    except (KeyError,TypeError,ValueError) as exc:
+        raise HTTPException(409,'备份结构无效 / Invalid backup structure') from exc
+    if digest(restored)!=digest(plain) or kind!='backup':
+        raise HTTPException(500,'备份校验失败 / Backup verification failed')
+    return download(protected,f'BioReview-{pid[:8]}.bioreview')
 
 
 @router.get('/projects/{pid}/snapshots')
@@ -221,6 +232,7 @@ def allocate(pid:str,body:dict):
             inserts.append((pid,code,name,digest(dump(data).encode())))
     checkpoint(pid)
     with conn() as db:
+        freeze_protocol(p)
         db.executemany('INSERT INTO packages VALUES(?,?,?,?,NULL)',inserts)
         db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
     audit(pid,'allocate',dict(overlap=overlap,repeat=repeat,names=names))
@@ -275,6 +287,7 @@ def distribute(pid:str, body:dict):
         if not packs: checkpoint(pid)
         p['locked']=True
         with conn() as db:
+            freeze_protocol(p)
             db.execute('INSERT INTO packages VALUES(?,?,?,?,NULL)',(pid,code,name,checksum))
             db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
         audit(pid,'issue',{'reviewer':name})

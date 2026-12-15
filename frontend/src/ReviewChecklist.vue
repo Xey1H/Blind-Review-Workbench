@@ -6,6 +6,8 @@ const emit = defineEmits<{locate:[id:string],report:[options:Obj],import:[]}>()
 const props = defineProps<{ projectId: string, reviewerOnly:boolean }>()
 const data = ref<Obj | null>(null), error = ref(''), loading = ref(false), downloading = ref(false)
 const basis = ref('latest'), includeDrafts = ref(false), tab = ref('list'), search = ref(''), reasons = ref(false)
+const offset=ref(0)
+watch([search,data],()=>offset.value=0)
 let controller: AbortController | null = null
 let active = true
 const query = () => new URLSearchParams({ basis: basis.value, include_drafts: String(includeDrafts.value) })
@@ -69,12 +71,13 @@ onBeforeUnmount(() => { active = false; controller?.abort() })
       </div>
       <div v-if="!data.total || tab === 'list'" id="checklist-list-panel" role="tabpanel" aria-labelledby="checklist-list-tab">
         <div v-if="data.total" class="checklist-list-tools"><label class="checklist-search"><Search :size="16"/><input v-model="search" placeholder="搜索样本、回答编号或问题" aria-label="搜索评审清单"/></label><label class="checklist-checkbox"><input v-model="reasons" type="checkbox"/>显示评价理由</label></div>
+        <div v-if="rows.length>100" class="button-row"><button :disabled="!offset" @click="offset-=100">←</button>{{offset+1}}–{{Math.min(offset+100,rows.length)}} / {{rows.length}}<button :disabled="offset+100>=rows.length" @click="offset+=100">→</button></div>
         <p v-if="data.total && search.trim()" class="checklist-caption">匹配 {{ rows.length }} / {{ data.total }} 条，统计与导出仍包含全部任务。</p>
         <div v-if="!data.total" class="checklist-empty"><FileSpreadsheet :size="30"/><h2>尚无评审任务</h2><button v-if="!reviewerOnly" class="secondary" @click="emit('import')">前往导入材料</button></div>
         <p v-else-if="!rows.length" class="checklist-message">没有匹配的任务，请调整搜索内容。</p>
         <div v-else class="checklist-table-scroll" tabindex="0" aria-label="评分清单，可横向滚动">
           <table class="checklist-table"><caption class="checklist-sr">当前项目的人工评分清单</caption><thead><tr><th scope="col">样本 / 回答</th><th scope="col">状态 / 来源</th><th v-for="m in data.metrics" :key="m.id" scope="col">{{ m.name }}</th></tr></thead><tbody>
-            <tr v-for="row in rows" :key="row.id"><th scope="row"><button class="text-button" title="在工作台打开" @click="emit('locate',row.id)">{{ row.sample_id }} / {{ row.response_id }}</button><span v-if="row.flag">待复核 {{ row.flag_reason }}</span><small v-if="row.seconds!=null">{{row.seconds}} 秒</small></th><td>{{ status(row.status) }}<small v-if="row.basis==='复核评价'">{{ row.basis }}</small><small v-if="row.status==='draft' && row.included">已纳入统计</small></td><td v-for="m in data.metrics" :key="m.id"><span>{{ row.ratings[m.id].label }}</span><p v-if="reasons && row.ratings[m.id].reason" class="checklist-reason">{{ row.ratings[m.id].reason }}</p></td></tr>
+            <tr v-for="row in rows.slice(offset,offset+100)" :key="row.id"><th scope="row"><button class="text-button" title="在工作台打开" @click="emit('locate',row.id)">{{ row.sample_id }} / {{ row.response_id }}</button><span v-if="row.flag">待复核 {{ row.flag_reason }}</span><small v-if="row.seconds!=null">{{row.seconds}} 秒</small></th><td>{{ status(row.status) }}<small v-if="row.basis==='复核评价'">{{ row.basis }}</small><small v-if="row.status==='draft' && row.included">已纳入统计</small></td><td v-for="m in data.metrics" :key="m.id"><span>{{ row.ratings[m.id].label }}</span><p v-if="reasons && row.ratings[m.id].reason" class="checklist-reason">{{ row.ratings[m.id].reason }}</p></td></tr>
           </tbody></table>
         </div>
       </div>

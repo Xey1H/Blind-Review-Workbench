@@ -33,7 +33,7 @@ async function generate(){
    const body={token:props.preview.token,index,model,field:props.field,destination:destination.value,consent:agree.value}
    const d=await props.api(path+'/generate',{method:'POST',body:JSON.stringify(body)})
    if(disposed||body.field!==props.field)return
-   rows[index]??={sample_id:'Q'+props.preview.token.slice(0,6)+'-'+(index+1),question:d.question}
+   rows[index]??={sample_id:'Q'+props.preview.token.slice(0,6)+'-'+(index+1),...d.case,question:d.question}
    rows[index][model]=d.answer
    done.value++
   }

@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, Form
 from .version import REVIEWER
 from .privacy import encrypt, decrypt
 
+from .case_images import image_names, image_files, clean_png
 from .agreement import summarize
 from .archives import validate_snapshot, KEY, LIMIT, backup, checkpoint, decode, digest, download, encode, install
 from .bookmarks import default_bookmarks, BOOKMARKS_VERSION
@@ -126,7 +127,9 @@ def restore(data):
                  created_at=now(),attachments=[],bookmarks=default_bookmarks(),bookmarks_version=BOOKMARKS_VERSION)
         if record.get('error_types'): p['error_types']=record['error_types']
         rows = [{**t,'id':t['code'],'raw':{},'review':{},'revisions':[],'ai_records':[]} for t in record['tasks']]
-        return install(dict(project=p,tasks=rows),{},'open_assignment')
+        p['case_images']=sorted(image_names(rows))
+        if set(files)!=set(p['case_images']): raise ValueError()
+        return install(dict(project=p,tasks=rows),{name:clean_png(data) for name,data in files.items()},'open_assignment')
     except (TypeError,ValueError,KeyError,AttributeError,sqlite3.IntegrityError) as e:
         raise HTTPException(422,'项目内容不完整，未写入任何项目') from e
 
@@ -152,9 +155,10 @@ def copy_project(pid:str, body:dict):
     if p.get('error_types'): new['error_types']=p['error_types']
     clean = []
     for t in rows:
-        material = {k:t[k] for k in (*MATERIAL,'sample_id','response_id','source_answer','source_answer_b','source_id','raw') if k in t}
+        material = {k:t[k] for k in (*MATERIAL,'images','sample_id','response_id','source_answer','source_answer_b','source_id','raw') if k in t}
         clean.append(dict(**material,id=uid(),review={},revisions=[],ai_records=[]))
-    return install(dict(project=new,tasks=clean),{},'copy_'+mode)
+    new['case_images']=sorted(image_names(clean))
+    return install(dict(project=new,tasks=clean),image_files(pid,clean),'copy_'+mode)
 
 
 @router.post('/projects/{pid}/undo-import')
@@ -186,6 +190,7 @@ def assignment(p, rows, code, reviewer):
     for t in rows:
         sid = samples.setdefault(t['code'] if plan and plan['repeat'] else t['sample_id'],f'S{len(samples)+1:05}')
         entry = {k:t[k] for k in MATERIAL if k in t}
+        if t.get('images'): entry['images']=t['images']
         entry.update(code=t.get('code',t['id']),sample_id=sid,response_id=f'R{len(output)+1:04}')
         output.append(entry)
     return dict(code=code,reviewer=reviewer,metrics=p['metrics'],version=p['version'],tasks=output,**({'error_types':p['error_types']} if p.get('error_types') else {}))
@@ -228,7 +233,7 @@ def allocate(pid:str,body:dict):
             rng.shuffle(plan['order'])
             code=uid()
             data=assignment(p,rows,code,name)
-            z.writestr(name+'.brtask',encode('assignment',data))
+            z.writestr(name+'.brtask',encode('assignment',data,image_files(pid,data['tasks'])))
             inserts.append((pid,code,name,digest(dump(data).encode())))
     checkpoint(pid)
     with conn() as db:
@@ -280,7 +285,7 @@ def distribute(pid:str, body:dict):
     code = old['code'] if old else uid()
     data = assignment(p,rows,code,name)
     checksum = digest(dump(data).encode())
-    out = encode('assignment',data)
+    out = encode('assignment',data,image_files(pid,data['tasks']))
     if old:
         require(checksum==old['digest'],'材料或量表已变化')
     else:

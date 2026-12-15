@@ -107,8 +107,8 @@ const pendingChecks=computed(()=>checkRows.value.filter(r=>r.issues.length))
 const errorTypes=computed<string[]>(()=>current.value?.error_types||defaultErrorTypes)
 watch(annotationOpen,open=>{if(open&&!errorTypes.value.includes(annotation.value.type))annotation.value.type=errorTypes.value[0]})
 const defaultErrorTypes=['医学事实错误','关键信息遗漏','医学幻觉','临床推理错误','不合理诊疗建议','潜在安全风险','引用错误','证据不一致','过度推断','其他']
-const optionalFields=['context','reference_answer','evidence','references','specialty','instructions','rubric','conversation','metadata']
-const fieldLabels:Obj={sample_id:'样本编号',question:'医学问题',response:'待评价回答',response_id:'回答编号',context:'病例背景',reference_answer:'参考答案',evidence:'原始证据',references:'参考文献',specialty:'医学专科',instructions:'评审说明',rubric:'病例评分标准',conversation:'多轮对话',metadata:'附加备注'}
+const optionalFields=['labs','context','reference_answer','evidence','references','specialty','instructions','rubric','conversation','metadata']
+const fieldLabels:Obj={labs:'Labs',sample_id:'样本编号',question:'医学问题',response:'待评价回答',response_id:'回答编号',context:'病例背景',reference_answer:'参考答案',evidence:'原始证据',references:'参考文献',specialty:'医学专科',instructions:'评审说明',rubric:'病例评分标准',conversation:'多轮对话',metadata:'附加备注'}
 const date=(s:string)=>new Date(s).toLocaleDateString(lang.value==='zh'?'zh-CN':'en-US',{month:'short',day:'numeric'})
 const percent=(p:Obj)=>p.total?Math.round(p.completed/p.total*100):0
 async function refreshProjects(){projects.value=await api('/projects')}
@@ -335,10 +335,15 @@ function searchShortcut(e:KeyboardEvent){
  if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();e.stopPropagation();jumpHit(e.shiftKey?-1:1)}
  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();textSearch.value=''}
 }
-function answerHtml(raw:string,answer:string){
+function paragraphOffset(raw:string,index:number){
+ if(!index)return 0
+ const prefix=raw.split(/\n\s*\n/).slice(0,index).join('\n\n')+'\n\n'
+ return new DOMParser().parseFromString(htmlText(prefix),'text/html').body.textContent?.length||0
+}
+function answerHtml(raw:string,answer:string,base=0){
  const doc=new DOMParser().parseFromString(htmlText(raw,true),'text/html'),walker=doc.createTreeWalker(doc.body,NodeFilter.SHOW_TEXT),nodes:Text[]=[]
  while(walker.nextNode())nodes.push(walker.currentNode as Text)
- let offset=0
+ let offset=base
  const annotations=(review.value.annotations||[]).filter((a:Obj)=>(a.answer||'A')===answer&&a.start>=0&&a.end>a.start)
  for(const node of nodes){
   const start=offset,end=start+node.data.length;offset=end
@@ -371,6 +376,7 @@ function captureSelection(){
  const raw=selection?.toString()||''
  const text=raw.trim()
  const anchor=selection?.anchorNode
+ if(text&&anchor?.parentElement?.closest('.source-pane')&&selection?.focusNode&&anchor.parentElement.closest('.source-pane')?.contains(selection.focusNode)){evidenceQuote.value=text;return}
  const host=anchor?.parentElement?.closest<HTMLElement>('.answer-pane [data-answer]')
  if(!text||!selection?.rangeCount||!host||!selection.focusNode||!host.contains(selection.focusNode)){
   selectedText.value=''
@@ -381,10 +387,10 @@ function captureSelection(){
  prefix.selectNodeContents(host)
  prefix.setEnd(range.startContainer,range.startOffset)
  selectedText.value=text
- selectionStart.value=prefix.toString().length+raw.indexOf(text)
+ selectionStart.value=Number(host.dataset.offset||0)+prefix.toString().length+raw.indexOf(text)
  selectedAnswer.value=host.dataset.answer==='B'?'B':'A'
 }
-function addAnnotation(){if(!selectedText.value||!canEditReview.value||busy.value)return;review.value.annotations.push({...clone(annotation.value),text:selectedText.value,start:selectionStart.value,end:selectionStart.value+selectedText.value.length,offset_basis:'rendered_text_content',answer:selectedAnswer.value,id:crypto.randomUUID()});annotationOpen.value=false;selectedText.value='';window.getSelection()?.removeAllRanges();annotation.value={type:'医学事实错误',severity:'一般',reason:'',evidence:''}}
+function addAnnotation(){if(!selectedText.value||!canEditReview.value||busy.value)return;snapshotAnnotations();review.value.annotations.push({...clone(annotation.value),source_quote:evidenceQuote.value,text:selectedText.value,start:annotation.value.turn?-1:selectionStart.value,end:selectionStart.value+selectedText.value.length,offset_basis:'rendered_text_content',answer:selectedAnswer.value,id:crypto.randomUUID()});annotationOpen.value=false;evidenceQuote.value='';selectedText.value='';window.getSelection()?.removeAllRanges();annotation.value={type:'医学事实错误',severity:'一般',reason:'',evidence:''}}
 async function refreshChecks(){if(selectedId.value)checkRows.value=await api('/projects/'+selectedId.value+'/checks')}
 async function saveSettings(silent=false){await api('/settings',{method:'PUT',body:JSON.stringify(settings.value)});settings.value=await api('/settings');if(!silent)notify(t('settingsSaved'))}
 async function testConnection(){
@@ -426,9 +432,15 @@ async function changeMode(e:Event){
 }
 async function runAI(){await action(async()=>{clearTimeout(saveTimer);saveTimer=undefined;await saveReview();aiResult.value=await api(`/projects/${selectedId.value}/tasks/${task.value.id}/ai`,{method:'POST',body:JSON.stringify({operation:current.value!.mode==='independent'?'independent':aiOp.value,consent:consent.value})});taskList.value=shallowReactive(await api('/projects/'+selectedId.value+'/tasks'));notify('AI结果已独立保存')})}
 function focusSubmit(){void nextTick(()=>document.querySelector<HTMLButtonElement>('.rating-footer .primary')?.focus())}
+const readingMode=ref(0),evidenceQuote=ref('')
+const undoStack:Obj[][]=[],redoStack:Obj[][]=[]
+function snapshotAnnotations(){undoStack.push(clone(review.value.annotations));if(undoStack.length>60)undoStack.shift();redoStack.length=0}
+function removeAnnotation(index:number){snapshotAnnotations();review.value.annotations.splice(index,1)}
+watch(()=>task.value?.id,()=>{undoStack.length=redoStack.length=0;evidenceQuote.value=''})
 function shortcuts(e:KeyboardEvent){
  if(e.defaultPrevented||e.isComposing||page.value!=='workbench')return
  const target=e.target as HTMLElement
+ if(e.key==='?'&&standardsOpen.value){e.preventDefault();standardsOpen.value=false;return}
  if(target.closest('.modal-backdrop,.hp-editor'))return
  if(e.key==='Escape'){
   if(completionOpen.value){completionOpen.value=false;return}
@@ -439,6 +451,17 @@ function shortcuts(e:KeyboardEvent){
   e.preventDefault();void submit();return
  }
  if(target.matches('input,textarea,select,[contenteditable]'))return
+ if(e.ctrlKey&&['z','y'].includes(e.key.toLowerCase())&&canEditReview.value){
+  const undo=e.key.toLowerCase()==='z',stack=undo?undoStack:redoStack
+  if(stack.length){e.preventDefault();(undo?redoStack:undoStack).push(clone(review.value.annotations));review.value.annotations=stack.pop()}
+  return
+ }
+ if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&task.value){
+  if(e.key==='?'){e.preventDefault();standardsOpen.value=!standardsOpen.value}
+  if(e.key==='/'){e.preventDefault();toggleSearch()}
+  if(['[',']'].includes(e.key)){e.preventDefault();readingMode.value=(readingMode.value+(e.key==='['?2:1))%3;sourceHidden.value=false}
+  if(e.key.toLowerCase()==='f'&&canEditReview.value){e.preventDefault();readingMode.value=0;review.value.flag=!review.value.flag;nextTick(()=>document.querySelector<HTMLTextAreaElement>('#flag-reason')?.focus())}
+ }
  if(e.altKey&&e.key==='ArrowRight'){e.preventDefault();void moveTo(nextIndex.value)}
  if(e.altKey&&e.key==='ArrowLeft'){e.preventDefault();void moveTo(previousIndex.value)}
 }
@@ -469,7 +492,7 @@ const removeRouteGuard=router.beforeEach(async(to,from)=>{
 })
 onMounted(async()=>{loading.value=true;await action(async()=>{build.value=await api('/version');reviewerOnly.value=build.value.reviewer;await refreshProjects();presets.value=await api('/presets');if(selectedId.value&&projects.value.some(p=>p.id===selectedId.value)){current.value=await api('/projects/'+selectedId.value);taskList.value=shallowReactive(await api('/projects/'+selectedId.value+'/tasks'));config.value=clone(current.value!.metrics);position.value=Math.min(current.value!.position||0,Math.max(0,taskList.value.length-1));loadReview()}else selectedId.value='';if(!['projects','library','settings'].includes(page.value)&&!current.value)await go('projects');if(page.value==='checks'||page.value==='export')await refreshChecks();if(page.value==='settings'&&!reviewerOnly.value)settings.value=await api('/settings')});loading.value=false;window.addEventListener('keydown',shortcuts);window.addEventListener('beforeunload',beforeUnload);document.addEventListener('selectionchange',captureSelection)})
 onBeforeUnmount(()=>{window.removeEventListener('keydown',shortcuts);window.removeEventListener('beforeunload',beforeUnload);removeRouteGuard();clearTimeout(saveTimer);clearTimeout(annotationTimer);document.removeEventListener('selectionchange',captureSelection);closeDialog()})
- const workspace={ui,notify,anchorSource,anchorPercent,previewFile,action, activeAnnotationId, addAnnotation, addMetric, aiOp, aiResult, annotation, annotationOpen, answerCandidates, answerFields, answerHtml, answerText, api, ask, balanceAB, build, busy, canEditReview, cancelRecheck, captureSelection, changeFilter, changeMode, changeScheme, clearConnectionResult, clone, closeDialog, commonRule, compareAnswers, completed, completionOpen, config, configDirty, connectionMessage, connectionPending, connectionState, consent, createProject, current, defaultErrorTypes, deleteProject, detected, dialog, dialogText, dialogValid, doImport, doneCount, downloadErrors, dragOver, dropFile, duration, error, errorTypes, estimate, extraKeys, fieldLabels, filter, filteredPosition, filteredTasks, focusAnnotation, focusSubmit, fontSize, generated, generating, go, hitCount, hitPosition, htmlText, importErrors, importMode, importName, importedCount, jumpHit, lang, loading, locateAnnotation, locateTask, mapping, modal, moveTo, nav, newForm, newScheme, nextIndex, openManagedProject, openProject, opinion, page, pairwise, pendingChecks, position, presets, preview, previousIndex, projectChanged, projects, providerChanged, randomize, recheck, recheckError, recheckOpinionInput, refreshChecks, refreshManager, refreshProjects, reorder, reportOptions, rest, review, reviewerOnly, route, runAI, saveConfig, saveReview, saveSettings, saveState, saveTemplate, scaleRule, schemeSummary, search, searchInput, searchOpen, searchShortcut, selectedId, selectedText, sessionSeconds, setImportMode, settings, showReport, sourceHidden, sourceText, standardsOpen, startDemo, startRecheck, submit, submitLabel, t, task, taskList, templateChoice, testConnection, textSearch, toast, toggleSearch, translated, translatedText, translationModes, updateStudy, uploadAttachment, uploadFile, useTemplate, wizard, workbenchExpanded}
+ const workspace={paragraphOffset,readingMode,evidenceQuote,removeAnnotation,ui,notify,anchorSource,anchorPercent,previewFile,action, activeAnnotationId, addAnnotation, addMetric, aiOp, aiResult, annotation, annotationOpen, answerCandidates, answerFields, answerHtml, answerText, api, ask, balanceAB, build, busy, canEditReview, cancelRecheck, captureSelection, changeFilter, changeMode, changeScheme, clearConnectionResult, clone, closeDialog, commonRule, compareAnswers, completed, completionOpen, config, configDirty, connectionMessage, connectionPending, connectionState, consent, createProject, current, defaultErrorTypes, deleteProject, detected, dialog, dialogText, dialogValid, doImport, doneCount, downloadErrors, dragOver, dropFile, duration, error, errorTypes, estimate, extraKeys, fieldLabels, filter, filteredPosition, filteredTasks, focusAnnotation, focusSubmit, fontSize, generated, generating, go, hitCount, hitPosition, htmlText, importErrors, importMode, importName, importedCount, jumpHit, lang, loading, locateAnnotation, locateTask, mapping, modal, moveTo, nav, newForm, newScheme, nextIndex, openManagedProject, openProject, opinion, page, pairwise, pendingChecks, position, presets, preview, previousIndex, projectChanged, projects, providerChanged, randomize, recheck, recheckError, recheckOpinionInput, refreshChecks, refreshManager, refreshProjects, reorder, reportOptions, rest, review, reviewerOnly, route, runAI, saveConfig, saveReview, saveSettings, saveState, saveTemplate, scaleRule, schemeSummary, search, searchInput, searchOpen, searchShortcut, selectedId, selectedText, sessionSeconds, setImportMode, settings, showReport, sourceHidden, sourceText, standardsOpen, startDemo, startRecheck, submit, submitLabel, t, task, taskList, templateChoice, testConnection, textSearch, toast, toggleSearch, translated, translatedText, translationModes, updateStudy, uploadAttachment, uploadFile, useTemplate, wizard, workbenchExpanded}
  provide(key,workspace)
  return workspace
 }

@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from .storage import uid
 
 MATERIAL = ('question','response','response_b','context','reference_answer','evidence',
-            'references','specialty','instructions','rubric','conversation')
+            'references','specialty','instructions','rubric','conversation','labs')
 
 
 def text(value):

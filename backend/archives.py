@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 from fastapi.responses import Response
+from .case_images import image_names
 from .storage import DATA, conn, dump, now, uid, anonymize_legacy
 
 LIMIT = 256 * 1024 * 1024
@@ -63,7 +64,7 @@ def decode(data):
 
 
 def required_files(p):
-    paths = set()
+    paths = image_names([{'images':p.get('case_images',[])}])
     for item in p.get('imports',[]):
         token = item['token']
         if not KEY.fullmatch(token): raise ValueError()
@@ -119,6 +120,7 @@ def validate_snapshot(snapshot, files):
         raise ValueError()
     if not p['name'].strip() or not p['metrics'] or required_files(p)!=set(files):
         raise ValueError()
+    if not image_names(rows).issubset(files): raise ValueError()
     for m in p['metrics']:
         if not m['id'] or not m['name'] or not m['scheme']['kind']: raise ValueError()
     if any(not re.match(r'^https?://',b['url'],re.I) for b in p.get('bookmarks',[])):

@@ -39,6 +39,8 @@ async def lifespan(app):
 app=FastAPI(title='BioReview',version=VERSION,lifespan=lifespan)
 from .registry import router as registry_router, capture_errors, mix_anchors
 app.middleware('http')(capture_errors)
+from .case_images import router as image_router
+app.include_router(image_router)
 app.include_router(registry_router)
 app.include_router(research_router)
 app.include_router(release_router)
@@ -48,7 +50,7 @@ if REVIEWER:
     @app.middleware("http")
     async def reviewer_scope(request,call_next):
         path=request.url.path
-        allowed=re.fullmatch(r'/api/(?:appearance|backgrounds(?:/[^/]+)?|system|health|presets|version|update|trash(?:/\w+)?|restore|projects(?:/\w+(?:/(?:backup|snapshots(?:/\w+)?|progress|return|checklist(?:\.xlsx)?|checks|tasks(?:/\w+/(?:review|revision))?))?)?)',path)
+        allowed=re.fullmatch(r'/api/(?:appearance|backgrounds(?:/[^/]+)?|system|health|presets|version|update|trash(?:/\w+)?|restore|projects(?:/\w+(?:/(?:backup|snapshots(?:/\w+)?|progress|return|checklist(?:\.xlsx)?|checks|tasks(?:/\w+/(?:review|revision|images/\w+\.png))?))?)?)',path)
         if path.startswith('/api/') and (not allowed or path=='/api/projects' and request.method!='GET'):
             return JSONResponse({'detail':'轻量评审端只支持接收与回传评审任务'},status_code=403)
         return await call_next(request)
@@ -223,7 +225,7 @@ def delete_project(pid:str):
     p=project(pid); p['deleted_at']=now(); save_project(p); audit(pid,'trash')
     return {'ok':True}
 
-ALIASES={'sample_id':['sample_id','id','样本编号'],'question':['question','query','prompt','问题','医学问题'],'response':['response','answer','output','prediction','generated_text','模型回答','回答','待评价回答'],'response_id':['response_id','回答编号'],'context':['context','病例背景'],'reference_answer':['reference_answer','reference','ground_truth','参考答案'],'evidence':['evidence','source_text','参考证据','原始证据','证据'],'references':['references','参考文献'],'specialty':['specialty','医学专科'],'instructions':['instructions','评审说明'],'rubric':['rubric','评分标准'],'conversation':['conversation','多轮对话'],'metadata':['metadata','备注']}
+ALIASES={'labs':['labs','检验指标'],'sample_id':['编号','sample_id','id','样本编号'],'question':['question','query','prompt','问题','医学问题'],'response':['response','answer','output','prediction','generated_text','模型回答','回答','待评价回答'],'response_id':['response_id','回答编号'],'context':['context','病例背景'],'reference_answer':['reference_answer','reference','ground_truth','参考答案'],'evidence':['evidence','source_text','参考证据','原始证据','证据'],'references':['references','参考文献'],'specialty':['specialty','医学专科'],'instructions':['instructions','评审说明'],'rubric':['rubric','评分标准'],'conversation':['conversation','多轮对话'],'metadata':['metadata','备注']}
 IDENTITY=re.compile(r'model|provider|模型|厂商',re.I)
 def parse_file(name,content):
     ext=Path(name).suffix.lower()

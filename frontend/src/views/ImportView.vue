@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import JobPanel from '../JobPanel.vue'
 import QualityPanel from '../QualityPanel.vue'
 import BenchmarkSuites from '../BenchmarkSuites.vue'
 import ImportTools from '../ImportTools.vue'
@@ -17,7 +18,7 @@ const {ui, t, nav, projects, current, taskList, selectedId, busy, importedCount,
        <button class="secondary" :disabled="busy" @click="go('workbench')">{{ui('直接开始盲评')}}</button>
       </div>
       <template v-if="!current.locked">
-       <div class="import-actions">
+       <JobPanel :key="current.id"/><div class="import-actions">
         <nav class="flow-switch" aria-label="材料来源">
          <button :disabled="generating||busy" :aria-pressed="importMode==='table'" @click="setImportMode('table')">{{ui('上传已有问答表')}}</button>
          <button :disabled="generating||busy" :aria-pressed="importMode==='generate'" @click="setImportMode('generate')">{{ui('只有题库 · 生成回答')}}</button>

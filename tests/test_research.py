@@ -98,6 +98,18 @@ class Research(unittest.TestCase):
         key=self.c.get(self.base+'/snapshots').json()[0]['id']
         self.assertEqual(self.c.post(self.base+'/snapshots/'+key).json()['count'],20)
 
+    def test_calibration(self):
+        row=self.material()[0]
+        scores={self.mid:{'value':'4','reason':'practice'}}
+        practice=dict(question='Q',response='A',ratings=scores,explanation='reference')
+        self.c.patch(self.base,json={'calibration':[practice]*3}).raise_for_status()
+        self.assertEqual(self.submit(self.base,row,3).status_code,409)
+        self.assertNotIn('ratings',self.c.get(self.base).json()['calibration'][0])
+        self.c.post(self.base+'/calibration',json={'answers':[scores]*3}).raise_for_status()
+        self.c.post(self.base+'/calibration',json={'confirm':True}).raise_for_status()
+        self.submit(self.base,row,3).raise_for_status()
+        self.assertEqual(len(self.c.get(self.base+'/tasks').json()),1)
+
     def test_team(self):
         self.material(3)
         child=self.restore(self.c.post(self.base+'/assign',json={'reviewer':'cancel'}).content)
@@ -127,7 +139,17 @@ class Research(unittest.TestCase):
         self.assertAlmostEqual(rep['metrics'][0]['value'],.5)
         self.assertEqual(len(rep['differences']),1)
         self.assertEqual(self.c.post(self.base+'/reveal',json={'name':'Test'}).status_code,409)
-        d=rep['differences'][0]
+        for kind in ('tie','delphi'):
+            packet=self.c.post(self.base+'/expert',json={'round':kind}).raise_for_status()
+            child=self.restore(packet.content)
+            cases=self.c.get(child+'/tasks').json()
+            self.assertEqual(len(cases),1)
+            self.assertFalse(cases[0]['review'])
+            self.submit(child,cases[0],3).raise_for_status()
+            result=self.c.get(child+'/return').raise_for_status()
+            self.c.post(self.base+'/merge',files={'file':('blind.brresult',result.content)}).raise_for_status()
+        d=self.c.get(self.base+'/team').json()['differences'][0]
+        self.assertEqual(len(d['opinions']),2)
         self.c.post(self.base+'/decision',json={'key':d['key'],'reviewer':'X','reason':'evidence'}).raise_for_status()
         self.c.post(self.base+'/reveal',json={'name':'Test'}).raise_for_status()
         self.assertEqual(self.c.get(self.base+'/mapping').json()[0]['model'],'SecretModel')

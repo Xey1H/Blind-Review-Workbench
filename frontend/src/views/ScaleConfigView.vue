@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CalibrationGate from '../CalibrationGate.vue'
 import ProtocolRegistry from '../ProtocolRegistry.vue'
 import StudyOptions from '../StudyOptions.vue'
 import {Plus, ArrowRight, X, Check, ArrowUp, ArrowDown, Trash2, ChevronDown} from 'lucide-vue-next'
@@ -8,7 +9,7 @@ const {lang,ui, t, current, taskList, presets, busy, filter, config, configDirty
 </script>
 <template>
 <template v-if="current">
-<ProtocolRegistry :key="current.id"/>
+<CalibrationGate/><ProtocolRegistry :key="current.id"/>
 <fieldset :disabled="current.locked" class="config-fieldset">
        <div class="section-heading scale-heading"><h2>{{ui('当前量表 · ')}}{{config.length}} 项</h2>
         <button v-if="!current.locked&&configDirty" class="secondary" :disabled="busy" @click="saveConfig()">{{ui('保存修改')}}</button></div>

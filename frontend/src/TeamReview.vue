@@ -2,6 +2,9 @@
 import {computed,ref,onMounted} from 'vue'
 import {Download,Upload,CheckCircle2} from 'lucide-vue-next'
 import {useProjectAction,when,type Row,type Ask} from './useProjectAction'
+import {useWorkspace} from './useWorkspace'
+const {lang}=useWorkspace()
+const label=(zh:string,en:string)=>lang.value==='en'?en:zh
 const props=defineProps<{project:Row,tasks:Row[],ask:Ask}>()
 const emit=defineEmits(['refresh','navigate'])
 const base='/projects/'+props.project.id
@@ -97,22 +100,24 @@ onMounted(()=>run(reload))
        <template v-if="!item.received"><button class="text-button" @click="name=item.name;issue()">重新下载</button><button class="text-button" @click="withdraw(item.name)">撤回</button></template><CheckCircle2 v-else :size="18"/>
       </div>
      </section>
-     <section class="form-panel" v-if="team.quality?.length"><h2>质量检查</h2>
+     <section class="form-panel" v-if="team.quality?.length"><h2>质量检查</h2><details v-for="row in team.quality"><summary>{{row.reviewer}} · {{label('平均 / 中位秒数','Mean / median seconds')}} {{row.mean?.toFixed(1)}} / {{row.median}}</summary><p>{{row.fast_cases?.join(', ')}}</p><p v-for="(stats,key) in row.distribution">{{key}} · μ {{stats.mean.toFixed(2)}} · {{label('满分率','Ceiling')}} {{(stats.ceiling*100).toFixed(1)}}% {{stats.ceiling>.9?'⚠':''}}</p></details>
       <details class="info"><summary>ⓘ 统计口径</summary><p>重复题与金标准按有效指标逐项比较，显示一致项数 / 可比较项数。短时作答仅供复查。</p></details>
-      <div class="table-scroll"><table><thead><tr><th>评审者</th><th>用时（秒）</th><th>不足 5 秒</th><th>重复题一致</th><th>金标准一致</th></tr></thead><tbody><tr v-for="row in team.quality"><td>{{row.reviewer}}</td><td>{{row.seconds??'—'}}</td><td>{{row.fast??'—'}}</td><td>{{row.repeat}}</td><td>{{row.gold}}</td></tr></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>评审者</th><th>用时（秒）</th><th>{{label('快评','Fast')}}</th><th>重复题一致</th><th>金标准一致</th></tr></thead><tbody><tr v-for="row in team.quality"><td>{{row.reviewer}}</td><td>{{row.seconds??'—'}}</td><td>{{row.fast??'—'}}</td><td>{{row.repeat}}</td><td>{{row.gold}}</td></tr></tbody></table></div>
      </section>
      <button class="secondary" v-if="team.reviewers.length" @click="emit('navigate','team-report')">查看一致性与导出</button>
      <section v-if="team.differences.length" class="form-panel">
       <h2>分歧仲裁 · 剩余 {{outstanding.length}} / {{team.differences.length}} 项</h2><p>回收全部结果后再仲裁。开始仲裁后不能新增评审者。</p>
+      <div v-if="outstanding.length&&team.issued.length===team.reviewers.length" class="button-row"><button v-for="round in ['tie','delphi']" @click="run(async()=>{await request(base+'/expert',{round},round+'.brtask');await reload()})">{{round==='tie'?label('分歧盲审包','Tie-breaker'):label('德尔菲二轮','Delphi round 2')}}</button></div>
       <label class="compact-check"><input v-model="history" type="checkbox"/>显示已仲裁</label><div v-for="d in conflicts" :key="d.key" class="decision">
        <strong>{{d.sample}} / {{d.response}} · {{d.metric}}</strong>
        <p>{{taskMap.get(d.task)?.question}}</p>
        <details><summary>查看回答和参考证据</summary><p>{{taskMap.get(d.task)?.response}}</p><p v-if="taskMap.get(d.task)?.response_b">B · {{taskMap.get(d.task)?.response_b}}</p><p>{{taskMap.get(d.task)?.evidence}}</p></details>
        <div v-for="(reviewer,i) in d.reviewers">{{reviewer}} · {{d.values[i]??'未评分'}}　{{d.reasons?.[i]}}</div>
+       <p v-for="expert in d.opinions">{{expert.round}} · {{expert.rating?.value}} · {{expert.rating?.reason}}</p>
        <p v-if="d.decision">已采用 {{d.decision.reviewer}} · {{d.decision.reason}}</p>
        <div v-else-if="team.issued.length===team.reviewers.length" class="manager-actions">
-        <select v-model="drafts[d.key].reviewer" aria-label="采用评分"><option disabled value="">选择评审者</option><option v-for="r in d.reviewers" :value="r">采用 {{r}}</option></select>
-        <input v-model="drafts[d.key].reason" placeholder="仲裁理由"/><button class="secondary" :disabled="!drafts[d.key].reviewer||!drafts[d.key].reason?.trim()" @click="decide(d)">保存仲裁</button>
+        <select v-model="drafts[d.key].reviewer" aria-label="采用评分"><option disabled value="">选择评审者</option><option value="@consensus">{{label('自定义共识','Consensus')}}</option><option v-for="r in d.reviewers" :value="r">采用 {{r}}</option></select>
+        <input v-if="drafts[d.key].reviewer==='@consensus'" v-model="drafts[d.key].value" :placeholder="label('共识分值','Consensus value')"/><label><input type="checkbox" v-model="drafts[d.key].merge_annotations"/>{{label('合并标注','Merge annotations')}}</label><input v-model="drafts[d.key].reason" placeholder="仲裁理由"/><button class="secondary" :disabled="!drafts[d.key].reviewer||!drafts[d.key].reason?.trim()" @click="decide(d)">保存仲裁</button>
        </div>
       </div>
      </section>

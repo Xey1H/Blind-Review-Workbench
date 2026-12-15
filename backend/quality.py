@@ -1,7 +1,6 @@
 import json
 import math
 import re
-from collections import Counter
 from fastapi import HTTPException
 
 CASE=dict(id='case_rubric',name='病例专属核查',name_en='Case rubric',definition='Σ selected / Σ positive',required=True,

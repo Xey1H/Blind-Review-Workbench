@@ -12,6 +12,14 @@ If your protocol allows AI assistance, you can ask a model to check claims again
 
 In this example, median waiting time fell from 32 to 21 minutes. The answer gets the 11-minute difference right, then claims that 90% of patients were satisfied. The abstract says the clinic never conducted a survey. The reviewer highlights the claim, flags it as a hallucination and explains why.
 
+## Local research workspace
+
+Move from design through calibration, blinded review and adjudication to unblinding. Register a protocol, reuse case suites, sample historical anchors from matched unblinded single-answer studies, inspect wide tables and save mappings. The protocol freezes at the first submission or assignment. Review PNGs, lab tables, linked evidence, conditional scales and harm flags. Press `?` for shortcuts. Disputes support masked third opinions and anonymous reconsideration.
+
+Services and jobs are managed locally. Remote endpoints receive prompt content when used; redact first. After unblinding, the default research ZIP uses effective ratings (revisions and adjudication take precedence) and omits original documents and raw review text. Check free-text protocols, labels, model names and small cells before sharing. Including originals adds sensitive records.
+
+Extract the ZIP and run `python analysis/reproduce_analysis.py` (Python 3 + NumPy) to recompute JSON results from `data/` and `protocol_and_metadata.json`. Paired tests follow metric type. Friedman uses complete blocks; missing ratings are not zero. Figures support SVG and 300 DPI PNG.
+
 ## Choose a review design
 
 | Research question | What to do | What you get |

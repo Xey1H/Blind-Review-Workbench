@@ -6,7 +6,7 @@ const shared = {
 }
 
 export const lightPalettes: Record<string, string> = {
-  ...shared, lime: '#65a30d', green: '#16a34a', emerald: '#059669', teal: '#0d9488', cyan: '#0891b2',
+  ...shared, cobalt: '#1d4ed8', ice: '#60a5fa',
 }
 export const darkPalettes: Record<string, string> = {
   ...shared, navy: '#1e3a8a', cobalt: '#1d4ed8', ice: '#60a5fa', periwinkle: '#818cf8', lavender: '#a78bfa',

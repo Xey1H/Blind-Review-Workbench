@@ -1,6 +1,9 @@
 """Optional browser regression test using Playwright, an isolated database and a free loopback port."""
 from pathlib import Path
 import os
+import json
+import sqlite3
+import uuid
 import socket
 import subprocess
 import tempfile
@@ -223,6 +226,42 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('.hp-create').click()
             click('A/B 对比')
             page.locator('.workbench-bottom').wait_for()
+            if os.getenv('BIOREVIEW_LARGE'):
+                database=sqlite3.connect(Path(tmp)/'bioreview.sqlite3')
+                try:
+                    with database:
+                        pid=uuid.uuid4().hex
+                        study=json.loads(database.execute('select body from projects order by rowid limit 1').fetchone()[0])
+                        study.update(id=pid,name='Scale run',position=0,demo=None,description='',imports=[],locked=False)
+                        database.execute('insert into projects values(?,?)',(pid,json.dumps(study)))
+                        def synthetic(index):
+                            task_id=uuid.uuid4().hex
+                            case=dict(id=task_id,sample_id=f'CASE-{index:05}',response_id='R01',question='Synthetic question',response='Synthetic response '*30,review={},raw={},revisions=[],ai_records=[])
+                            return task_id,pid,json.dumps(case)
+                        database.executemany('insert into tasks values(?,?,?)',map(synthetic,range(10000)))
+                finally:database.close()
+                page.set_default_timeout(30000)
+                page.goto(url)
+                page.get_by_text('Scale run',exact=True).first.wait_for()
+                start=time.perf_counter()
+                click('Scale run')
+                page.wait_for_function("document.querySelector('.hp-project-card')===null")
+                page.goto(url+'/#/workbench')
+                jump=page.get_by_label('跳至任务',exact=True)
+                jump.wait_for()
+                opened=time.perf_counter()
+                jump.fill('10000');jump.press('Enter')
+                selector=page.locator('.task-position select')
+                expect(selector).to_have_value('9999')
+                assert selector.locator('option').count()<=151
+                switched=time.perf_counter()
+                click('清单')
+                search=page.get_by_label('搜索评审清单');search.wait_for()
+                rows=page.locator('tr button[title="在工作台打开"]')
+                expect(rows).to_have_count(100)
+                listed=time.perf_counter()
+                search.fill('CASE-09999');expect(rows).to_have_count(1)
+                print('PASS: 10000 tasks (seconds): open %.3f, jump %.3f, checklist %.3f, search %.3f' % (opened-start,switched-opened,listed-switched,time.perf_counter()-listed))
             assert not errors,errors
             browser.close()
             print('PASS: onboarding, flag and draft, checklist, direct navigation, custom categories, privacy preview, report and SVG')

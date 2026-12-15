@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed} from 'vue'
+const emit=defineEmits<{annotate:[text:string,turn:number]}>()
 const props=defineProps<{text:string}>()
 const messages=computed(()=>{
  try{
@@ -13,10 +14,10 @@ const messages=computed(()=>{
 })
 </script>
 <template>
- <div v-if="messages.length"><div v-for="m in messages" class="message" :class="{right:/^(assistant|助手|医生)$/i.test(m.role)}"><strong>{{m.role}}</strong>{{m.content}}</div></div>
+ <div v-if="messages.length"><div v-for="(m,index) in messages" class="message" :class="{right:/^(assistant|助手|医生)$/i.test(m.role)}"><strong>{{Number(index)+1}} · {{m.role}} <button v-if="/^(assistant|助手|医生)$/i.test(m.role)" @mousedown.prevent @click="emit('annotate',String($event.view?.getSelection()||m.content),Number(index)+1)">＋</button></strong>{{m.content}}</div></div>
  <div v-else style="white-space:pre-wrap">{{text}}</div>
 </template>
 <style scoped>
 .message{margin:10px 8% 10px 0;padding:12px 15px;border-radius:4px 16px 16px;background:rgba(140,155,165,.14);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
-.right{margin:10px 0 10px 8%;border-radius:16px 4px 16px 16px;background:rgba(54,175,155,.15)}strong{display:block;font-size:.8em;margin-bottom:4px}
+.right{margin:10px 0 10px 8%;border-radius:16px 4px 16px 16px;background:rgba(37,99,235,.15)}strong{display:block;font-size:.8em;margin-bottom:4px}
 </style>

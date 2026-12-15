@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 from fastapi.responses import Response
+from .case_images import image_names
 from .storage import DATA, conn, dump, now, uid, anonymize_legacy
 
 LIMIT = 256 * 1024 * 1024
@@ -63,7 +64,7 @@ def decode(data):
 
 
 def required_files(p):
-    paths = set()
+    paths = image_names([{'images':p.get('case_images',[])}])
     for item in p.get('imports',[]):
         token = item['token']
         if not KEY.fullmatch(token): raise ValueError()
@@ -109,8 +110,7 @@ def checkpoint(pid):
         old.unlink()
 
 
-def install(snapshot, files, operation):
-    """Restore as a separate project, retaining stable task codes for outstanding assignments."""
+def validate_snapshot(snapshot, files):
     p, rows = snapshot['project'], snapshot['tasks']
     if not isinstance(rows,list) or not isinstance(p['version'],int) or not KEY.fullmatch(p['reviewer_key']):
         raise ValueError()
@@ -120,6 +120,7 @@ def install(snapshot, files, operation):
         raise ValueError()
     if not p['name'].strip() or not p['metrics'] or required_files(p)!=set(files):
         raise ValueError()
+    if not image_names(rows).issubset(files): raise ValueError()
     for m in p['metrics']:
         if not m['id'] or not m['name'] or not m['scheme']['kind']: raise ValueError()
     if any(not re.match(r'^https?://',b['url'],re.I) for b in p.get('bookmarks',[])):
@@ -130,10 +131,22 @@ def install(snapshot, files, operation):
             raise ValueError()
         if not isinstance(t['review'],dict) or not isinstance(t['revisions'],list) or not isinstance(t['ai_records'],list):
             raise ValueError()
-        anonymize_legacy(t)
-        t.setdefault('code',t['id'])
-        t['id'] = uid()
-    if len({t['code'] for t in rows})!=len(rows): raise ValueError()
+    if len({row.get('code',row['id']) for row in rows})!=len(rows): raise ValueError()
+    for name,content in files.items():
+        if name.endswith('.meta'):
+            original = json.loads(content)['filename']
+            if not original or Path(original).name!=original or ':' in original or original in ('.','..'):
+                raise ValueError()
+
+
+def install(snapshot, files, operation):
+    """Restore as a separate project, retaining stable task codes for outstanding assignments."""
+    validate_snapshot(snapshot,files)
+    p,rows=snapshot['project'],snapshot['tasks']
+    for row in rows:
+        anonymize_legacy(row)
+        row.setdefault('code',row['id'])
+        row['id']=uid()
     pid = uid()
     p.update(id=pid,updated_at=now())
     p.pop('deleted_at',None)
@@ -141,10 +154,6 @@ def install(snapshot, files, operation):
     folder.mkdir()
     try:
         for name,content in files.items():
-            if name.endswith('.meta'):
-                original = json.loads(content)['filename']
-                if not original or Path(original).name!=original or ':' in original or original in ('.','..'):
-                    raise ValueError()
             (folder/name).write_bytes(content)
         with conn() as db:
             db.execute('INSERT INTO projects VALUES(?,?)',(pid,dump(p)))

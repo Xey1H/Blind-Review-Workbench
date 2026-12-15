@@ -1,4 +1,7 @@
 import io
+import sys
+import subprocess
+from pathlib import Path
 import json
 import os
 import tempfile
@@ -98,6 +101,30 @@ class Research(unittest.TestCase):
         key=self.c.get(self.base+'/snapshots').json()[0]['id']
         self.assertEqual(self.c.post(self.base+'/snapshots/'+key).json()['count'],20)
 
+    def test_legacy_reissue(self):
+        from backend.archives import decode,digest
+        from backend.storage import conn,dump
+        self.material()
+        packet=self.c.post(self.base+'/assign',json={'reviewer':'old'}).raise_for_status()
+        _,record,_=decode(packet.content)
+        record.pop('calibration');record.pop('safety_enabled')
+        with conn() as database:
+            database.execute('UPDATE packages SET digest=? WHERE code=?',(digest(dump(record).encode()),record['code']))
+        again=self.c.post(self.base+'/assign',json={'reviewer':'old'}).raise_for_status()
+        self.assertEqual(decode(again.content)[1],record)
+
+    def test_calibration(self):
+        row=self.material()[0]
+        scores={self.mid:{'value':'4','reason':'practice'}}
+        practice=dict(question='Q',response='A',ratings=scores,explanation='reference')
+        self.c.patch(self.base,json={'calibration':[practice]*3}).raise_for_status()
+        self.assertEqual(self.submit(self.base,row,3).status_code,409)
+        self.assertNotIn('ratings',self.c.get(self.base).json()['calibration'][0])
+        self.c.post(self.base+'/calibration',json={'answers':[scores]*3}).raise_for_status()
+        self.c.post(self.base+'/calibration',json={'confirm':True}).raise_for_status()
+        self.submit(self.base,row,3).raise_for_status()
+        self.assertEqual(len(self.c.get(self.base+'/tasks').json()),1)
+
     def test_team(self):
         self.material(3)
         child=self.restore(self.c.post(self.base+'/assign',json={'reviewer':'cancel'}).content)
@@ -127,9 +154,31 @@ class Research(unittest.TestCase):
         self.assertAlmostEqual(rep['metrics'][0]['value'],.5)
         self.assertEqual(len(rep['differences']),1)
         self.assertEqual(self.c.post(self.base+'/reveal',json={'name':'Test'}).status_code,409)
-        d=rep['differences'][0]
+        for kind in ('tie','delphi'):
+            packet=self.c.post(self.base+'/expert',json={'round':kind}).raise_for_status()
+            child=self.restore(packet.content)
+            cases=self.c.get(child+'/tasks').json()
+            self.assertEqual(len(cases),1)
+            self.assertFalse(cases[0]['review'])
+            self.assertEqual('delphi' in cases[0],kind=='delphi')
+            if kind=='delphi':
+                self.assertEqual(sum(item['n'] for item in cases[0]['delphi'][0]['counts']),2)
+                self.assertNotIn('reviewer',str(cases[0]['delphi']))
+            self.submit(child,cases[0],3).raise_for_status()
+            result=self.c.get(child+'/return').raise_for_status()
+            self.c.post(self.base+'/merge',files={'file':('blind.brresult',result.content)}).raise_for_status()
+        d=self.c.get(self.base+'/team').json()['differences'][0]
+        self.assertEqual(len(d['opinions']),2)
         self.c.post(self.base+'/decision',json={'key':d['key'],'reviewer':'X','reason':'evidence'}).raise_for_status()
         self.c.post(self.base+'/reveal',json={'name':'Test'}).raise_for_status()
+        expected=self.c.get(self.base+'/comparison').raise_for_status().json()
+        self.assertTrue(expected['agreement'])
+        with tempfile.TemporaryDirectory() as directory,zipfile.ZipFile(io.BytesIO(self.c.get(self.base+'/export/zip').raise_for_status().content)) as archive:
+            self.assertNotIn('review_results.jsonl',archive.namelist())
+            archive.extractall(directory)
+            script=Path(directory)/'analysis'/'reproduce_analysis.py'
+            output=json.loads(subprocess.check_output([sys.executable,'-I',str(script)],cwd=directory))
+            self.assertEqual(expected['agreement'],output['agreement'])
         self.assertEqual(self.c.get(self.base+'/mapping').json()[0]['model'],'SecretModel')
         self.assertEqual(self.submit(self.base,self.c.get(self.base+'/tasks').json()[0],4).status_code,409)
         wb=load_workbook(io.BytesIO(self.c.get(self.base+'/team.xlsx').content))

@@ -55,7 +55,7 @@ if REVIEWER:
     @app.middleware("http")
     async def reviewer_scope(request,call_next):
         path=request.url.path
-        allowed=re.fullmatch(r'/api/(?:appearance|backgrounds(?:/[^/]+)?|system|health|presets|version|update|trash(?:/\w+)?|restore|projects(?:/\w+(?:/(?:calibration|backup|snapshots(?:/\w+)?|progress|return|checklist(?:\.xlsx)?|checks|tasks(?:/\w+/(?:review|revision|images/\w+\.png))?))?)?)',path)
+        allowed=re.fullmatch(r'/api/(?:appearance|backgrounds(?:/[^/]+)?|system|health|presets|version|update|trash(?:/\w+)?|restore|projects(?:/\w+(?:/(?:calibration|backup|snapshots(?:/\w+)?|progress|return|checklist(?:\.xlsx)?|checks|tasks(?:/\w+/(?:review|revision|images/\w+\.(?:png|jpg|webp)))?))?)?)',path)
         if path.startswith('/api/') and (not allowed or path=='/api/projects' and request.method!='GET'):
             return JSONResponse({'detail':'轻量评审端只支持接收与回传评审任务'},status_code=403)
         return await call_next(request)

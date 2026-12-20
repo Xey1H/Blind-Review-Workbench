@@ -2,7 +2,7 @@
 import {computed,onMounted,ref} from 'vue'
 import FigurePanel from './FigurePanel.vue'
 import {useWorkspace} from './useWorkspace'
-const {lang}=useWorkspace()
+const {lang,ui}=useWorkspace()
 const en=computed(()=>lang.value==='en')
 const group=ref('')
 type Row=Record<string,any>
@@ -23,7 +23,7 @@ const metrics=computed(()=>Array.from(new Set<string>((data.value?.[view.value]|
 const rows=computed<Row[]>(()=>data.value?.[view.value].filter((r:Row)=>!metric.value||r.metric===metric.value)||[])
 const number=(n:any)=>n==null?'—':typeof n!=='number'?n:n!==0&&Math.abs(n)<0.0001?n.toExponential(2):Number(n.toFixed(4))
 const bars=computed(()=>rows.value.filter(r=>r[fields[view.value]]!=null).map(r=>({
- title:[r.model||r.left+' / '+r.right,r.metric,r.value,r.category,r.severity].filter(t=>t!=null).join(' · '),v:r[fields[view.value]]
+ title:[r.model||r.left+' / '+r.right,r.metric,r.value,r.category,r.severity].filter(t=>t!=null).map(t=>typeof t==='string'?ui(t):t).join(' · '),v:r[fields[view.value]]
 })))
 const range=computed(()=>Math.max(1,...bars.value.map(b=>Math.abs(b.v))))
 const origin=computed(()=>bars.value.some(b=>b.v<0)?615:330)
@@ -54,27 +54,27 @@ onMounted(refresh)
    <p v-if="view==='pairs'||view==='ab'" class="muted">p 值采用双侧精确符号检验，检验胜负方向是否均衡，不检验均值差。平局和均不合格不计胜率。小样本区间仅供探索。</p>
    <p v-if="view==='errors'" class="muted">按独立评审记录计数，多人标记同一处会分别计入。</p>
    </details>
-   <p v-if="error"  role="alert">{{error}}</p><p v-else-if="!data">{{en?'Computing paired results…':'正在计算配对差异和置信区间…'}}</p>
+   <p v-if="error"  role="alert">{{ui(error)}}</p><p v-else-if="!data">{{en?'Computing paired results…':'正在计算配对差异和置信区间…'}}</p>
   <template v-else>
    <select v-if="data.groups?.length" v-model="group" @change="refresh" :aria-label="en?'Subgroup':'亚组'"><option value="">{{en?'All cases':'全部样本'}}</option><option v-for="item in data.groups">{{item}}</option></select>
    <template v-for="key in sections" :key="key">
     <div class="table-scroll" v-if="data[key]?.length"><h3>{{en?(key==='overall'?'Friedman':key.replaceAll('_',' ')):labels[key]}}</h3>
      <table><thead><tr><th v-for="column in columns(key)">{{en?column.replaceAll('_',' '):labels[column]||column}}</th></tr></thead>
-     <tbody><tr v-for="record in data[key]"><td v-for="column in columns(key)">{{number(record[column])}}</td></tr></tbody></table>
+     <tbody><tr v-for="record in data[key]"><td v-for="column in columns(key)">{{typeof record[column]==='string'?ui(record[column]):number(record[column])}}</td></tr></tbody></table>
     </div>
    </template>
    <p v-if="judgeOnly&&!data.judge.length">{{en?'No matched ratings':'没有可配对评分'}}</p>
    <template v-if="!judgeOnly">
    <FigurePanel :key="group" :group="group" :pid="pid" :data="data"/>
    <div class="button-row"><button v-for="(label,k) in names" :class="view===k?'primary':'secondary'" @click="view=k;metric=''">{{en?k:label}}</button></div>
-   <div class="button-row"><select v-if="metrics.length" v-model="metric" aria-label="比较指标"><option value="">{{en?'All metrics':'全部指标'}}</option><option v-for="m in metrics">{{m}}</option></select>
+   <div class="button-row"><select v-if="metrics.length" v-model="metric" :aria-label="ui('比较指标')"><option value="">{{en?'All metrics':'全部指标'}}</option><option v-for="m in metrics" :value="m">{{ui(m)}}</option></select>
     <button v-if="bars.length" class="secondary" @click="saveFigure">{{en?'Export SVG':'导出 SVG 图'}}</button>
    </div>
    <p v-if="!rows.length">{{en?'No comparable records.':'没有可比较的记录。'}}</p>
    <div v-if="bars.length" class="plot">
     <svg ref="chart" xmlns="http://www.w3.org/2000/svg" :viewBox="'0 0 980 '+(bars.length*34+60)" width="980" :height="bars.length*34+60" style="font-family:Arial,'Microsoft YaHei',sans-serif;font-size:14px">
      <rect class="chart-paper" width="100%" height="100%" fill="#ffffff"/>
-     <text x="18" y="28" font-size="17" font-weight="bold" fill="#0f172a">{{names[view]}} · {{tables[view][fields[view]]}}</text>
+     <text x="18" y="28" font-size="17" font-weight="bold" fill="#0f172a">{{ui(names[view])}} · {{ui(tables[view][fields[view]])}}</text>
      <g v-for="(b,i) in bars" :transform="'translate(0 '+(48+i*34)+')'">
       <title>{{b.title}} · {{number(b.v)}}</title>
       <text x="18" y="14" fill="#334155" :textLength="b.title.length>21?295:undefined" lengthAdjust="spacingAndGlyphs">{{b.title}}</text>
@@ -84,7 +84,7 @@ onMounted(refresh)
     </svg>
    </div>
    <div v-if="rows.length" class="table-scroll"><table><thead><tr><th v-for="(label,key) in tables[view]">{{en?key:label}}</th></tr></thead>
-    <tbody><tr v-for="r in rows"><td v-for="(_,key) in tables[view]">{{number(r[key])}}</td></tr></tbody></table>
+    <tbody><tr v-for="r in rows"><td v-for="(_,key) in tables[view]">{{typeof r[key]==='string'?ui(r[key]):number(r[key])}}</td></tr></tbody></table>
    </div>
    <details v-if="!en"><summary>研究方法草稿</summary><p>{{data.methods}}</p><button class="secondary" @click="methods()">下载方法说明</button></details>
    </template>
@@ -93,7 +93,9 @@ onMounted(refresh)
 </template>
 <style scoped>
 .report p{line-height:1.75;margin:14px 0}.report select{width:auto}.plot,.table-scroll{max-height:420px;overflow:auto;margin:18px 0}.plot{background:white;border-radius:6px}.plot svg{display:block;max-width:100%;min-width:660px;height:auto}.report table{width:100%}.report details{margin-top:18px}.report summary{cursor:pointer}
-/* Keep the standalone SVG's white background for print. */
+/* The standalone exported SVG keeps its presentation attributes for print. */
+.hp-feature-mode:not(.workspace-dark) .plot { background: var(--ws-canvas); border: 1px solid var(--ws-border); }
+.hp-feature-mode:not(.workspace-dark) .plot .chart-paper { fill: var(--ws-canvas); }
 .workspace-dark .plot { background: var(--ws-canvas); }
 .workspace-dark .plot .chart-paper { fill: var(--ws-canvas); }
 .workspace-dark .plot text { fill: var(--ws-text); }

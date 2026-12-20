@@ -33,15 +33,15 @@ onMounted(()=>run(reload))
 </script>
 <template>
  <div class="project-manager" :aria-busy="loading">
-  <p v-if="error" role="alert" class="notice warning">{{error}}</p>
-  <p v-else-if="status||loading" role="status" class="notice">{{loading?'正在处理…':status}}</p>
+  <p v-if="error" role="alert" class="notice warning">{{localize(error)}}</p>
+  <p v-else-if="status||loading" role="status" class="notice">{{localize(loading?'正在处理…':status)}}</p>
   <fieldset :disabled="loading">
     <section class="form-panel">
-     <h2>{{localize('打开项目文件')}}</h2><p>{{reviewerOnly?'轻量端支持匿名任务包（.brtask）和评审者备份，不含离线翻译。':'支持项目备份（.bioreview）和任务包（.brtask）。'}}导入后另建项目。</p>
+     <h2>{{localize('打开项目文件')}}</h2><p>{{localize(reviewerOnly?'轻量端支持匿名任务包（.brtask）和评审者备份，不含离线翻译。':'支持项目备份（.bioreview）和任务包（.brtask）。')}}{{localize('导入后另建项目。')}}</p>
      <label>{{localize('备份口令（未加密或任务包请留空）')}}<input type="password" v-model="password" autocomplete="off"/></label><br/><label class="file-select"><Upload :size="18"/>{{localize('选择本地文件')}}<input type="file" accept=".bioreview,.brtask" @change="upload($event)"/></label>
     </section>
     <section class="form-panel">
-     <h2>{{trash.length?'回收站 · '+trash.length:'回收站为空'}}</h2>
+     <h2>{{trash.length?localize('回收站 · ')+trash.length:localize('回收站为空')}}</h2>
      <div v-for="p in trash" :key="p.id" class="manager-row"><strong>{{p.name}}</strong><span>{{when(p.deleted_at)}}</span>
       <button class="secondary" @click="manageTrash(p)">{{localize('恢复')}}</button><button class="text-button" @click="manageTrash(p,true)">{{localize('永久删除')}}</button>
      </div>

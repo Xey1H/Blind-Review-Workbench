@@ -11,10 +11,11 @@
 .project-bookmark-tab:is(:hover,:focus-visible,:focus-within) .project-bookmark-details,.project-bookmark-tab:is(:hover,:focus-visible,:focus-within) .project-bookmark-open{opacity:1;transition-delay:.06s}
 .hp-feature-mode.has-project-bookmarks>.hp-container{padding-left:60px}
 .workspace-dark .project-bookmark-tab{backdrop-filter:blur(10px)}
-.hp-feature-mode:not(.workspace-dark) .project-bookmark-tab{background:var(--tint,#eff6ff);border-color:var(--ws-border,#dbe3ef);color:var(--ws-text,#1e293b)}
-.hp-feature-mode:not(.workspace-dark) .project-bookmark-symbol{color:var(--accent,#2563eb);background:var(--tint,#eff6ff)}
+.hp-feature-mode:not(.workspace-dark) .project-bookmark-rail{scrollbar-color:var(--ws-scroll) transparent}
+.hp-feature-mode:not(.workspace-dark) .project-bookmark-tab{background:#f4f7fb;border-color:#cbd5e1;color:var(--ws-text)}
+.hp-feature-mode:not(.workspace-dark) .project-bookmark-symbol{color:var(--accent-dark);background:var(--tint)}
 .hp-feature-mode:not(.workspace-dark) .project-bookmark-details>span{color:var(--ws-muted,#64748b)}
-.hp-feature-mode:not(.workspace-dark) .project-bookmark-tab:is(:hover,:focus-visible,:focus-within){background:var(--tint,#eff6ff);outline-color:var(--accent,#2563eb)}
+.hp-feature-mode:not(.workspace-dark) .project-bookmark-tab:is(:hover,:focus-visible,:focus-within){background:#eaf1fb;border-color:var(--accent);outline-color:var(--accent)}
 @media(max-width:650px){.project-bookmark-rail{--bookmark-left:5px;gap:8px}.project-bookmark-tab{width:36px;min-height:46px}.project-bookmark-symbol{width:35px;min-width:35px;font-size:11px}.hp-feature-mode.has-project-bookmarks>.hp-container{padding-left:50px}.project-bookmark-details strong{font-size:12px}.project-bookmark-details>span{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.project-bookmark-tab{transition:none}}
 @media(hover:none){.project-bookmark-tab:focus{width:100%}.project-bookmark-tab:focus .project-bookmark-details,.project-bookmark-tab:focus .project-bookmark-open{opacity:1}}

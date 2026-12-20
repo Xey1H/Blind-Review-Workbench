@@ -38,6 +38,10 @@
 .workspace-dark .workbench-content .score-options kbd { opacity: .8; }
 
 .metric-step-track { align-items: center; }
+.hp-feature-mode .metric-reason-label .metric-stage-label { margin: 0 0 5px; }
+.hp-feature-mode .metric-wizard .special-options:empty { display: none; }
+.hp-feature-mode .metric-wizard .level-options button { padding-inline: 3px; overflow-wrap: anywhere; }
+.hp-feature-mode .metric-wizard .level-options button>span { min-width: 0; }
 .metric-count { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .metric-step-navigation .primary { margin-left: auto; }
 .metric-wizard .score-options.binary-options button {
@@ -46,3 +50,14 @@
   gap: 10px;
   overflow-wrap: anywhere;
 }
+
+:where(:root:not(:has(.hp-dark:not(.hp-feature-mode), .hp-feature-mode.workspace-dark))) .metric-wizard textarea.metric-reason {
+  background: var(--ws-input);
+  border-color: var(--ws-input-border);
+  color: var(--ws-text);
+}
+:where(:root:not(:has(.hp-dark:not(.hp-feature-mode), .hp-feature-mode.workspace-dark))) .metric-wizard textarea.metric-reason:focus { border-color: var(--accent); }
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.metric-summary-row,.wizard-notes) { border-color: var(--ws-border); }
+.hp-feature-mode:not(.workspace-dark) .metric-step-track>span { background: #cbd5e1; }
+.hp-feature-mode:not(.workspace-dark) .metric-step-track>span.done { background: #a5b4fc; }
+.hp-feature-mode:not(.workspace-dark) .metric-step-track>span.active { background: var(--ws-action); }

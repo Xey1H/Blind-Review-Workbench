@@ -12,11 +12,13 @@ function save(){action(async()=>{
 })}
 </script>
 <template>
- <details v-if="current&&!current.assignment" class="form-panel flow-details">
+ <details v-if="current&&!current.assignment" class="form-panel flow-details panel-card">
   <summary>{{lang==='en'?'Study protocol':'研究方案登记表'}} · v{{current.protocol_versions?.length||0}}</summary>
-  <label v-for="[key,zh,en] in fields" :key="key">{{lang==='en'?en:zh}}<textarea v-model="draft[key]" rows="2" maxlength="4000" :disabled="current.locked||!!current.protocol_versions?.length"/></label>
-  <p v-for="entry in current.protocol_versions" :key="entry.version">v{{entry.version}} · {{entry.at}} {{entry.note}}</p>
-  <label v-if="current.protocol_versions?.length">{{lang==='en'?'Amendment':'补充说明'}}<textarea v-model="note" maxlength="4000"/></label>
-  <button class="secondary" :disabled="busy||(current.protocol_versions?.length?!note.trim():current.locked)" @click="save">{{t('save')}}</button>
+  <div class="form-grid"><label v-for="[key,zh,en] in fields" :key="key">{{lang==='en'?en:zh}}<textarea v-model="draft[key]" rows="2" maxlength="4000" :disabled="current.locked||!!current.protocol_versions?.length"/></label></div>
+  <div v-if="current.protocol_versions?.length" class="panel-row">
+   <p v-for="entry in current.protocol_versions" :key="entry.version">v{{entry.version}} · {{entry.at}} {{entry.note}}</p>
+   <label>{{lang==='en'?'Amendment':'补充说明'}}<textarea v-model="note" maxlength="4000"/></label>
+  </div>
+  <div class="button-row"><button class="primary" :disabled="busy||(current.protocol_versions?.length?!note.trim():current.locked)" @click="save">{{t('save')}}</button></div>
  </details>
 </template>

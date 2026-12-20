@@ -3,7 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {LayoutGrid, Upload, SlidersHorizontal, BookOpen, ClipboardCheck, Download, ArrowRight} from 'lucide-vue-next'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { messages,interfaceLabels } from './i18n'
+import { messages,translateLabel } from './i18n'
 import type MetricWizard from './MetricWizard.vue'
 import {useDialog} from './useDialog'
 import {filteredRows,adjacentIndex,ratingProblem} from './reviewFlow'
@@ -15,7 +15,7 @@ export function createWorkspace(){
 type Obj = Record<string, any>
 const route=useRoute(), router=useRouter()
 const lang=ref<'zh'|'en'>((localStorage.getItem('bioreview-language') as 'en')||'zh')
-const ui=(label:string)=>lang.value==='en'?interfaceLabels[label]??label:label
+const ui=(label:string,values?:Record<string,string|number>)=>translateLabel(lang.value,label,values)
 const t=(key:PropertyKey)=>messages[lang.value][key as keyof typeof messages.zh]||String(key)
 const page=computed(()=>String(route.params.page||'projects'))
 const nav=[{id:'projects',icon:LayoutGrid},{id:'import',icon:Upload},{id:'config',icon:SlidersHorizontal},{id:'workbench',icon:BookOpen},{id:'checks',icon:ClipboardCheck},{id:'export',icon:Download}]
@@ -168,7 +168,7 @@ const duration=computed(()=>Math.floor(elapsed.value/60)+':'+String(elapsed.valu
 const estimate=computed(()=>{
  const seconds=taskList.value.map(t=>t.revised_review||t.review).filter(r=>r?.status==='completed'&&r.seconds>0).map(r=>r.seconds)
  const n=taskList.value.length-doneCount.value
- return n&&seconds.length?' · 剩余 '+n+' 条，约 '+Math.ceil(n*seconds.reduce((a,b)=>a+b,0)/seconds.length/60)+' 分钟':''
+ return n&&seconds.length?ui(' · 剩余 {count} 条，约 {minutes} 分钟',{count:n,minutes:Math.ceil(n*seconds.reduce((a,b)=>a+b,0)/seconds.length/60)}):''
 })
 const timer=setInterval(()=>{
  const now=Date.now(), gap=now-lastTick
@@ -264,9 +264,9 @@ function setImportMode(mode:'table'|'generate'){
 }
 function scaleRule(m:Obj){
  const requirement=m.required?'必填':'选填'
- if(m.reason_required)return requirement+' · 需理由'
- if(m.low_reason)return requirement+' · 低分或风险需理由'
- return requirement
+ if(m.reason_required)return ui(requirement+' · 需理由')
+ if(m.low_reason)return ui(requirement+' · 低分或风险需理由')
+ return ui(requirement)
 }
 const commonRule=computed(()=>{
  const items=config.value
@@ -275,10 +275,10 @@ const commonRule=computed(()=>{
  return items.every(m=>scaleRule(m)===rule)?rule:''
 })
 function schemeSummary(s:Obj){
- if(s.kind==='level')return s.options.length+' 级'
- if(s.kind==='numeric')return s.min+' – '+s.max+' 分'
+ if(s.kind==='level')return s.options.length+ui(' 级')
+ if(s.kind==='numeric')return s.min+' – '+s.max+ui(' 分')
  const labels:Obj={binary:'是 / 否',category:'分类',ab:'A/B 偏好',rubric:'多选条目',multi:'多选分类',custom:'自定义选项'}
- return labels[s.kind]||s.kind
+ return ui(labels[s.kind]||s.kind)
 }
 const extraKeys=['sample_id','response_id',...optionalFields]
 const answerCandidates=computed<string[]>(()=>(
@@ -353,7 +353,7 @@ function answerHtml(raw:string,answer:string,base=0){
   const points=[...new Set<number>([start,end,...ranges.flatMap((a:Obj)=>[Math.max(start,a.start),Math.min(end,a.end)])])].sort((a,b)=>a-b)
   const frag=doc.createDocumentFragment()
   for(let i=0;i<points.length-1;i++){const left=points[i],right=points[i+1],a=ranges.find((r:Obj)=>r.start<=left&&r.end>=right),text=node.data.slice(left-start,right-start)
-   if(a){const mark=doc.createElement('mark');mark.className=a.severity==='严重'?'annotation-highlight severe':'annotation-highlight';mark.dataset.annotation=a.id;mark.title=a.type+' · '+a.severity;mark.tabIndex=0;mark.textContent=text;frag.append(mark)}else frag.append(doc.createTextNode(text))}
+   if(a){const mark=doc.createElement('mark');mark.className=a.severity==='严重'?'annotation-highlight severe':'annotation-highlight';mark.dataset.annotation=a.id;mark.title=ui(a.type)+' · '+ui(a.severity);mark.tabIndex=0;mark.textContent=text;frag.append(mark)}else frag.append(doc.createTextNode(text))}
   node.replaceWith(frag)
  }
  return doc.body.innerHTML
@@ -399,7 +399,7 @@ async function testConnection(){
  connectionState.value='saving';connectionMessage.value='正在保存当前配置…';error.value=''
  try{
   await saveSettings(true)
-  connectionState.value='testing';connectionMessage.value=`正在连接模型，请稍候（超时设置：${settings.value.timeout} 秒）…`
+  connectionState.value='testing';connectionMessage.value=ui('正在连接模型，请稍候（超时设置：{timeout} 秒）…',{timeout:settings.value.timeout})
   await api('/settings/test',{method:'POST'})
   connectionState.value='success';connectionMessage.value='连接成功，模型已返回有效的 JSON 响应。';notify('连接成功')
  }catch(e:any){connectionState.value='error';connectionMessage.value=e.message||'测试连接失败，请检查配置后重试'}

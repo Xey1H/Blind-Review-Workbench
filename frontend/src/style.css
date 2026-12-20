@@ -8,7 +8,57 @@
 @import './bookmark-rail.css';
 @import './metric-wizard.css';
 @import './translation.css';
-:root{font-family:Manrope,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ws-text,#1e293b);background:var(--tint,#eff6ff);font-size:13px;font-synthesis:none;--accent:#2563eb;--accent-dark:var(--accent,#2563eb);--muted:var(--ws-muted,#64748b);--border:var(--tint,#eff6ff);--tint:#eff6ff;--canvas:var(--tint,#eff6ff);--ink:var(--ws-text,#1e293b);scrollbar-color:var(--ws-muted,#64748b) var(--tint,#eff6ff);caret-color:var(--accent)}
+/* Light workspace palette. The active dark workspace overrides these tokens. */
+:root {
+  --ws-chrome: #e9eef5;
+  --ws-bg: #f1f4f9;
+  --ws-panel: var(--ws-bg);
+  --ws-canvas: #f7f9fc;
+  --ws-raised: #eef2f7;
+  --ws-hover: #e2e9f3;
+  --ws-input: #fbfcfe;
+  --ws-border: #d4dde9;
+  --ws-input-border: #bcc9db;
+  --ws-button-border: #bfcde0;
+  --ws-scroll: #94a3b8;
+  --ws-heading: #0f172a;
+  --ws-text: #1e293b;
+  --ws-detail: #334155;
+  --ws-label: #475569;
+  --ws-muted: #5b6b82;
+  --ws-placeholder: #8796aa;
+  --ws-action: #1d4ed8;
+  --ws-action-hover: #1e40af;
+  --ws-action-border: var(--ws-action);
+  --ws-action-text: #f8fafc;
+  --ws-choice-bg: #f8fafc;
+  --ws-choice-border: var(--ws-button-border);
+  --ws-choice-hover: #ebf2fc;
+  --ws-choice-hover-border: #60a5fa;
+  --ws-choice-text: #1e3a8a;
+  --ws-notice-bg: #edf4ff;
+  --ws-notice-border: #bfdbfe;
+  --ws-notice-text: #1e3a8a;
+  --ws-warning-bg: #fef6e0;
+  --ws-warning-border: #e7c675;
+  --ws-warning-text: #7c4a03;
+  --accent: #2563eb;
+  --accent-dark: #1d4ed8;
+  --tint: #e3eeff;
+  --ui-focus: #2563eb;
+  --border: var(--ws-border);
+  --canvas: var(--ws-bg);
+  --ink: var(--ws-text);
+  --text: var(--ws-text);
+  --muted: var(--ws-muted);
+  font-family: Manrope,"Segoe UI","Microsoft YaHei",sans-serif;
+  color: var(--ws-text);
+  background: var(--ws-bg);
+  font-size: 13px;
+  font-synthesis: none;
+  scrollbar-color: var(--ws-scroll) var(--ws-bg);
+  caret-color: var(--accent);
+}
 *{box-sizing:border-box}
 body{margin:0}
 button,input,select,textarea{font:inherit}
@@ -430,4 +480,93 @@ summary{cursor:pointer;padding:8px 0;line-height:1.6}
 .header-right{gap:10px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+
+/* Shared light surfaces also cover dialogs that are siblings of the dashboard. */
+:where(:root:not(:has(.hp-dark:not(.hp-feature-mode), .hp-feature-mode.workspace-dark))) {
+  color-scheme: light;
+
+  & :is(input,select,textarea) {
+    background: var(--ws-input);
+    border-color: var(--ws-input-border);
+    color: var(--ws-text);
+  }
+  & :is(input,textarea)::placeholder { color: var(--ws-placeholder); opacity: 1; }
+  & :is(input,select,textarea):focus { border-color: var(--accent); }
+  & :is(h1,h2,h3,.question-text) { color: var(--ws-heading); }
+  & ::selection { background: #bfdbfe; color: #0f172a; }
+  & mark { background: #fef3c7; color: #78350f; }
+  & ::-webkit-scrollbar-track { background: var(--ws-bg); }
+  & ::-webkit-scrollbar-thumb { background: var(--ws-scroll); }
+
+  & :is(.sidebar,.topbar,.task-toolbar,.workbench-heading,.pane-header,.pane-footer,.rating-footer,.workbench-bottom,.answer-search) {
+    background: var(--ws-chrome);
+    border-color: var(--ws-border);
+  }
+  & :is(.project-list,.dropdown) {
+    background: var(--ws-panel);
+    border-color: var(--ws-border);
+  }
+  & :is(.export-list,.tabs button.selected) {
+    background: var(--ws-canvas);
+    border-color: var(--ws-border);
+  }
+  & :is(.form-panel,.reading-pane,.metric-editor,.check-row) {
+    background: #f6f8fc;
+    border-color: var(--ws-border);
+  }
+  & .answer-pane { background: #fafbfd; border-color: var(--ws-border); }
+  & .demo-item { background: var(--ws-raised); border-color: var(--ws-border); }
+  & :is(.search-box,.rating-block textarea) { background: var(--ws-input); border-color: var(--ws-input-border); }
+  & :is(.search-box,.answer-search) input { background: transparent; }
+  & :is(.welcome-panel,.empty-state,.metric-library,.tabs,pre,blockquote) { background: var(--ws-raised); border-color: var(--ws-border); }
+  & :is(.material-block,.rating-block,.annotations,.sidebar-project,.profile,.project-row,.standard-detail,th,td) {
+    border-color: var(--ws-border);
+  }
+  & th { background: var(--ws-raised); color: var(--ws-detail); }
+  & :is(.divider,.progress-track) { background: var(--ws-border); }
+  & .progress-track i { background: var(--accent); }
+
+  & :is(.primary,.workflow-strip button.current>span) {
+    background: var(--ws-action);
+    border-color: var(--ws-action-border);
+    color: var(--ws-action-text);
+  }
+  & .primary:hover:not(:disabled) { background: var(--ws-action-hover); }
+  & :is(.secondary,.score-options button,.metric-library button) {
+    background: var(--ws-choice-bg);
+    border-color: var(--ws-choice-border);
+    color: var(--ws-text);
+  }
+  & :is(.secondary,.score-options button:not(.picked),.metric-library button:not(.chosen)):hover:not(:disabled) {
+    background: var(--ws-choice-hover);
+    border-color: var(--ws-choice-hover-border);
+  }
+  & :is(.score-options button.picked,.metric-library button.chosen) {
+    background: var(--tint);
+    border-color: var(--accent);
+    color: var(--ws-choice-text);
+    box-shadow: inset 0 0 0 1px rgb(37 99 235 / 22%);
+  }
+  & :is(.badge,.answer-label) { background: var(--tint); color: var(--ws-choice-text); }
+  & :is(.notice,.upload-zone) {
+    background: var(--ws-notice-bg);
+    border-color: var(--ws-notice-border);
+    color: var(--ws-notice-text);
+  }
+  & :is(.notice.warning,.issue-label) {
+    background: var(--ws-warning-bg);
+    border: 1px solid var(--ws-warning-border);
+    color: var(--ws-warning-text);
+  }
+  & .upload-zone :is(strong,span,small) { color: var(--ws-notice-text); }
+  & :is(.metric-definition,.metric-anchor,.annotation-item p,.definition-input textarea) { color: var(--ws-detail); }
+  & .material-block > :is(h3,summary) { color: var(--ws-label); font-weight: 650; }
+  & .markdown code:not(pre code) {
+    background: #e8eff8;
+    border: 1px solid #cbd5e1;
+    color: #1e3a8a;
+    padding: .08em .3em;
+    border-radius: 4px;
+  }
 }

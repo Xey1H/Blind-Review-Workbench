@@ -4,6 +4,49 @@
 .hp-workspace-theme button{padding:7px 10px;gap:5px;font-size:12px;color:var(--hp-secondary);border:1px solid transparent}
 .hp-workspace-theme button[aria-pressed=true]{background:rgba(var(--hp-cell-rgb),.65);border-color:rgba(148,163,184,.35);color:var(--hp-foreground)}
 
+/* Workspace theme is independent of the dashboard wall and its appearance drawer. */
+.hp-feature-mode:not(.workspace-dark) .feature-content {
+  color-scheme: light;
+  --ui-focus: #2563eb;
+  background: rgb(241 244 249 / 97%);
+  color: var(--ws-text);
+  border-color: var(--ws-border);
+}
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.workbench-heading,.task-toolbar,.pane-header,.rating-footer,.workbench-bottom,.pane-footer,.answer-search) {
+  background: var(--ws-chrome);
+  border-color: var(--ws-border);
+  color: var(--ws-muted);
+}
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.form-panel,.reading-pane,.metric-editor,.check-row) {
+  background: #f6f8fc;
+  border-color: var(--ws-border);
+}
+.hp-feature-mode:not(.workspace-dark) .feature-content .answer-pane { background: #fafbfd; border-color: var(--ws-border); }
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(h1,h2,h3,.question-text),
+.hp-feature-mode:not(.workspace-dark) .feature-content .pane-header>span:first-child { color: var(--ws-heading); }
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.metric-definition,.metric-anchor,.annotation-item p) { color: var(--ws-detail); }
+.hp-feature-mode:not(.workspace-dark) .feature-content .material-block > :is(h3,summary) { color: var(--ws-label); font-weight: 650; }
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(input,select,textarea):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 12%);
+}
+.hp-feature-mode:not(.workspace-dark) .feature-content .answer-search input { background: transparent; }
+.hp-feature-mode:not(.workspace-dark) .feature-content .flow-details:not(.form-panel) { background: var(--ws-canvas); border-color: var(--ws-border); }
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.flow-details,details.form-panel)>summary { color: var(--ws-label); font-weight: 650; }
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.flow-details,.form-panel) button:where(:not([class])) {
+  background: var(--ws-choice-bg);
+  border: 1px solid var(--ws-choice-border);
+  color: var(--ws-text);
+  padding: 7px 11px;
+}
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.flow-details,.form-panel) button:where(:not([class])):hover:not(:disabled) {
+  background: var(--ws-choice-hover);
+  border-color: var(--ws-choice-hover-border);
+}
+.hp-feature-mode:not(.workspace-dark) .feature-content :is(.icon-button,.text-button,.font-tools button):hover:not(:disabled) { background: var(--ws-hover); }
+.hp-feature-mode:not(.workspace-dark) .feature-content .task-toolbar .compact-check { color: var(--ws-muted); }
+.hp-feature-mode:not(.workspace-dark) .feature-content .task-toolbar .compact-check:has(:checked) { color: var(--ws-warning-text); }
+
 /* The active page controls the palette for its sibling dialogs and notifications, too. */
 :root:has(.hp-dark:not(.hp-feature-mode), .hp-feature-mode.workspace-dark) {
   --ws-chrome: #10151e;
@@ -27,6 +70,17 @@
   --ws-action-hover: #3b82f6;
   --ws-action-border: #60a5fa;
   --ws-action-text: #f8fafc;
+  --ws-choice-bg: var(--ws-raised);
+  --ws-choice-border: var(--ws-button-border);
+  --ws-choice-hover: var(--ws-hover);
+  --ws-choice-hover-border: #60a5fa;
+  --ws-choice-text: #eff6ff;
+  --ws-notice-bg: #182232;
+  --ws-notice-border: rgb(96 165 250 / 28%);
+  --ws-notice-text: #dbeafe;
+  --ws-warning-bg: #3b3322;
+  --ws-warning-border: #685a35;
+  --ws-warning-text: #f0d9a0;
   --accent: #60a5fa;
   --accent-dark: #93c5fd;
   --tint: rgb(96 165 250 / 16%);

@@ -19,10 +19,20 @@ function download(format:string){action(async()=>{
 </script>
 <template>
  <p class="muted">{{preview?.questions}} {{label('题','questions')}} · {{answerFields.length}} {{label('模型列','models')}} → {{count}} {{pairwise?'A/B':label('任务','tasks')}} · ≈ {{count*2}} min</p>
- <details class="flow-details"><summary>{{label('数据质检与清洗','Data quality & cleaning')}}</summary>
- <p v-for="(rows,key) in preview?.quality">{{categories[String(key)]?.[lang==='en'?1:0]}} · {{rows.length}} ({{rows.slice(0,50).join(', ')}})</p>
- <label><input type="checkbox" v-model="cleaning.skip_blank"/>{{label('跳过空白回答','Skip blanks')}}</label><label><input type="checkbox" v-model="cleaning.merge"/>{{label('合并同题','Merge matching questions')}}</label><label><input type="checkbox" v-model="cleaning.redact"/>{{label('脱敏替换','Redact identifiers')}}</label>
- <button v-for="format in ['xlsx','csv']" class="text-button" @click="download(format)">{{label('脱敏下载','Download redacted')}} · {{format}}</button>
+ <details class="flow-details panel-card"><summary>{{label('数据质检与清洗','Data quality & cleaning')}}</summary>
+  <div class="quality-results">
+   <p v-for="(rows,key) in preview?.quality" :key="key"><strong>{{categories[String(key)]?.[lang==='en'?1:0]}} · {{rows.length}}</strong><span>({{rows.slice(0,50).join(', ')}})</span></p>
+  </div>
+  <div class="checkbox-row"><label><input type="checkbox" v-model="cleaning.skip_blank"/>{{label('跳过空白回答','Skip blanks')}}</label><label><input type="checkbox" v-model="cleaning.merge"/>{{label('合并同题','Merge matching questions')}}</label><label><input type="checkbox" v-model="cleaning.redact"/>{{label('脱敏替换','Redact identifiers')}}</label></div>
+  <div class="button-row"><button v-for="format in ['xlsx','csv']" :key="format" class="secondary" @click="download(format)">{{label('脱敏下载','Download redacted')}} · {{format}}</button></div>
  </details>
- <details class="flow-details"><summary>{{label('映射模板','Mapping templates')}}</summary><input v-model.trim="name" list="mappings"/><datalist id="mappings"><option v-for="key in Object.keys(templates)">{{key}}</option></datalist><button :disabled="!name" @click="save">{{label('保存','Save')}}</button><button :disabled="!Object.hasOwn(templates,name)" @click="apply">{{label('套用','Apply')}}</button></details>
+ <details class="flow-details panel-card"><summary>{{label('映射模板','Mapping templates')}}</summary>
+  <div class="button-row"><input v-model.trim="name" list="mappings" :aria-label="label('映射模板','Mapping templates')"/><datalist id="mappings"><option v-for="key in Object.keys(templates)" :key="key">{{key}}</option></datalist><button class="primary" :disabled="!name" @click="save">{{label('保存','Save')}}</button><button class="secondary" :disabled="!Object.hasOwn(templates,name)" @click="apply">{{label('套用','Apply')}}</button></div>
+ </details>
 </template>
+<style scoped>
+.quality-results { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); gap: 8px; }
+.quality-results p { margin: 0; padding: 10px 12px; background: var(--ws-raised); border: 1px solid var(--ws-border); border-radius: 5px; overflow-wrap: anywhere; font-size: 12px; }
+.quality-results strong { display: block; color: var(--ws-text); font-size: 13px; }
+.quality-results span { color: var(--ws-muted); }
+</style>

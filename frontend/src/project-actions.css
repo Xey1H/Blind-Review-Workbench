@@ -25,3 +25,7 @@ table{width:100%}
 .project-manager nav button{padding:11px 15px}
 .project-manager .manager-actions label{min-width:0}
 .project-manager .manager-actions input[type=password]{flex:1 1 230px}
+
+.hp-feature-mode:not(.workspace-dark) .project-manager nav button[aria-pressed=true] { color: var(--accent-dark); background: var(--tint); }
+.hp-feature-mode:not(.workspace-dark) .project-manager .file-select { background: var(--ws-choice-bg); border-color: var(--ws-button-border); color: var(--accent-dark); }
+.hp-feature-mode:not(.workspace-dark) .project-manager .file-select:hover { background: var(--ws-choice-hover); border-color: var(--ws-choice-hover-border); }

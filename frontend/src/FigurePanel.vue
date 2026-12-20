@@ -28,7 +28,23 @@ async function png(){
 }
 </script>
 <template>
- <details v-if="choices.length"><summary>{{lang==='en'?'Publication figures':'论文图表'}}</summary>
- <div class="button-row"><select v-model="kind"><option v-for="([id,zh,en],index) in choices" :value="index?id:''">{{english?en:zh}}</option></select><button @click="english=!english">EN / 中文</button><label>W<input v-model.number.lazy="size" type="number" min="720" max="2400"/></label><label>Aa<input v-model.number.lazy="font" type="number" min="10" max="22"/></label><a :href="url" download="BioReview.svg">SVG</a><button @click="png">PNG · 300 DPI</button></div>
- <img ref="image" loading="lazy" :src="url" style="max-width:100%"/><p v-if="error">{{error}}</p></details>
+ <details v-if="choices.length" class="publication-figures flow-details panel-card"><summary>{{lang==='en'?'Publication figures':'论文图表'}}</summary>
+  <div class="button-row figure-controls"><select v-model="kind"><option v-for="([id,zh,en],index) in choices" :value="index?id:''">{{english?en:zh}}</option></select><button class="secondary" :aria-pressed="english" @click="english=!english">EN / 中文</button><label>W<input v-model.number.lazy="size" type="number" min="720" max="2400"/></label><label>Aa<input v-model.number.lazy="font" type="number" min="10" max="22"/></label><a class="text-button" :href="url" download="BioReview.svg">SVG</a><button class="primary" @click="png">PNG · 300 DPI</button></div>
+  <img ref="image" loading="lazy" :src="url"/><p v-if="error" class="notice warning">{{error}}</p>
+ </details>
 </template>
+
+<style scoped>
+.figure-controls label { flex-direction: row; align-items: center; gap: 6px; }
+.figure-controls input { width: 90px; font-variant-numeric: tabular-nums; }
+.figure-controls a { color: var(--accent-dark); }
+.publication-figures>img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: 12px;
+  background: var(--ws-raised);
+  border: 1px solid var(--ws-border);
+  border-radius: 5px;
+}
+</style>

@@ -33,8 +33,8 @@ onMounted(()=>run(reload))
 </script>
 <template>
  <div class="project-manager" :aria-busy="loading">
-  <p v-if="error" role="alert" class="notice warning">{{error}}</p>
-  <p v-else-if="status||loading" role="status" class="notice">{{loading?'正在处理…':status}}</p>
+  <p v-if="error" role="alert" class="notice warning">{{localize(error)}}</p>
+  <p v-else-if="status||loading" role="status" class="notice">{{localize(loading?'正在处理…':status)}}</p>
   <fieldset :disabled="loading">
     <section class="form-panel" v-if="!project.assignment">
      <h2>{{localize('基本信息')}}</h2>
@@ -47,22 +47,22 @@ onMounted(()=>run(reload))
       <div class="manager-actions"><button class="primary" :disabled="!changed||!form.name.trim()||!form.reviewer_id.trim()">{{localize('保存基本信息')}}</button><span v-if="form.reviewer_id.trim()!==project.reviewer_id" class="muted">{{localize('历史评价保留原编号')}}</span></div>
      </form>
     </section>
-    <section v-else class="form-panel"><h2>{{project.name}}</h2><p>任务包已指定评审者 {{project.reviewer_id}}</p></section>
+    <section v-else class="form-panel"><h2>{{project.name}}</h2><p>{{localize('任务包已指定评审者 ')}}{{project.reviewer_id}}</p></section>
     <details v-if="!project.assignment" class="flow-details"><summary>{{localize('复制项目')}}</summary>
      <p>{{localize('保留量表和书签，不复制评分、附件和协作记录。')}}</p>
-     <div class="manager-actions"><select v-model="mode" aria-label="复制范围"><option value="template">{{localize('仅配置')}}</option><option value="materials">{{localize('配置与全部任务')}}</option><option value="pilot">{{localize('抽样预评审')}}</option></select>
-      <input v-if="mode==='pilot'" v-model.number="count" type="number" min="1" :max="tasks.length" aria-label="抽样数量"/>
+     <div class="manager-actions"><select v-model="mode" :aria-label="localize('复制范围')"><option value="template">{{localize('仅配置')}}</option><option value="materials">{{localize('配置与全部任务')}}</option><option value="pilot">{{localize('抽样预评审')}}</option></select>
+      <input v-if="mode==='pilot'" v-model.number="count" type="number" min="1" :max="tasks.length" :aria-label="localize('抽样数量')"/>
       <button class="primary" @click="run(async()=>emit('open',(await request(base+'/copy',{mode,count})).id))">{{localize('创建副本')}}</button>
      </div>
     </details>
     <details class="flow-details">
      <summary>{{localize('项目备份')}}</summary><p v-if="encrypted">{{localize('请妥善保管口令，丢失后无法恢复备份。')}}</p>
      <label class="compact-check"><input type="checkbox" v-model="encrypted"/>{{localize('使用口令加密备份')}}</label>
-     <div v-if="encrypted" class="manager-actions"><input v-model="password" type="password" placeholder="备份口令，至少 10 个字符" autocomplete="new-password"/><input v-model="repeatPassword" type="password" placeholder="再次输入口令" autocomplete="new-password"/><span v-if="repeatPassword&&password!==repeatPassword">{{localize('两次口令不一致')}}</span></div>
-     <button class="primary" :disabled="encrypted&&(password.length<10||password!==repeatPassword)" @click="backup"><Download :size="16"/>{{encrypted?'下载加密备份':'下载未加密备份'}}</button>
+     <div v-if="encrypted" class="manager-actions"><input v-model="password" type="password" :placeholder="localize('备份口令，至少 10 个字符')" autocomplete="new-password"/><input v-model="repeatPassword" type="password" :placeholder="localize('再次输入口令')" autocomplete="new-password"/><span v-if="repeatPassword&&password!==repeatPassword">{{localize('两次口令不一致')}}</span></div>
+     <button class="primary" :disabled="encrypted&&(password.length<10||password!==repeatPassword)" @click="backup"><Download :size="16"/>{{localize(encrypted?'下载加密备份':'下载未加密备份')}}</button>
     </details>
     <details class="flow-details">
-     <summary>本机快照 · {{snapshots.length}}</summary><div class="manager-actions"><button class="secondary" @click="run(async()=>{snapshots=await request(base+'/snapshots',{});status='已保存本机快照'})">{{localize('保存快照')}}</button></div>
+     <summary>{{localize('本机快照 · ')}}{{snapshots.length}}</summary><div class="manager-actions"><button class="secondary" @click="run(async()=>{snapshots=await request(base+'/snapshots',{});status='已保存本机快照'})">{{localize('保存快照')}}</button></div>
      <details class="info"><summary>{{localize('ⓘ 快照规则')}}</summary><p>{{localize('每完成 20 条、完成全部任务时，以及首次分发、合并、撤销导入和揭盲前自动保存。保留最近 5 份，恢复时会建立独立副本。本机快照和工作数据库未加密。')}}</p></details>
      <div v-for="s in snapshots" :key="s.id" class="manager-row"><strong>{{when(s.time*1000)}}</strong><span>{{(s.size/1024).toFixed(1)}} KB</span>
       <button class="secondary" @click="run(async()=>emit('open',(await request(base+'/snapshots/'+s.id,{})).id))"><RotateCcw :size="15"/>{{localize('恢复为副本')}}</button>

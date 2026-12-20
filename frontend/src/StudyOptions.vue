@@ -46,25 +46,25 @@ async function save(kind:string){
  <details><summary>{{localize('医学术语对照表')}}</summary>
   <p>{{localize('每行一个英文术语和中文释义，用制表符或逗号分隔。匹配的词条在工作台中显示，译文保持原样。')}}</p>
   <input type="file" accept=".tsv,.txt,.csv" @change="load"/>
-  <textarea aria-label="术语表" rows="4" placeholder="hypertension,高血压" v-model="terms"/>
+  <textarea :aria-label="localize('术语表')" rows="4" :placeholder="localize('hypertension,高血压')" v-model="terms"/>
   <button class="secondary" :disabled="busy" @click="save('terms')">{{localize('保存术语表')}}</button>
  </details>
  <template v-if="!project.assignment&&!project.revealed_at&&!project.allocation">
   <details><summary>{{localize('错误类型')}}</summary>
    <p>{{localize('每行一种，历史标注保留原分类。')}}</p>
-   <textarea rows="5" aria-label="错误类型" v-model="categories"/>
+   <textarea rows="5" :aria-label="localize('错误类型')" v-model="categories"/>
    <button class="secondary" :disabled="busy" @click="save('types')">{{localize('保存分类')}}</button>
   </details>
-  <details v-if="project.locked&&metric"><summary>修订指标定义 · v{{project.version}}</summary>
+  <details v-if="project.locked&&metric"><summary>{{localize('修订指标定义 · v')}}{{project.version}}</summary>
    <p>{{localize('仅用于文字勘误，不能改变评分口径。已分发后不可修订。')}}</p>
-   <select v-model="selected" @change="definition=metric.definition;reason=''" aria-label="待修订指标"><option v-for="(item,i) in project.metrics" :value="i">{{item.name}}</option></select>
-   <textarea aria-label="修订后定义" v-model="definition" rows="3" maxlength="4000"/>
-   <input placeholder="修订原因" v-model="reason"/>
+   <select v-model="selected" @change="definition=metric.definition;reason=''" :aria-label="localize('待修订指标')"><option v-for="(item,i) in project.metrics" :value="i">{{localize(item.name)}}</option></select>
+   <textarea :aria-label="localize('修订后定义')" v-model="definition" rows="3" maxlength="4000"/>
+   <input :placeholder="localize('修订原因')" v-model="reason"/>
    <button class="secondary" :disabled="busy||!reason.trim()||!definition.trim()||definition===metric.definition" @click="save('wording')">{{localize('记录修订')}}</button>
    <p v-for="r in project.wording_history">v{{r.version}} · {{r.reason}}　{{r.before}} → {{r.after}}</p>
   </details>
  </template>
- <p role="status">{{message}}</p>
+ <p role="status">{{localize(message)}}</p>
 </section>
 </template>
 <style scoped>

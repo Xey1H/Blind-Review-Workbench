@@ -18,10 +18,10 @@ function load(){action(async()=>{
 })}
 </script>
 <template>
- <details v-if="current&&(taskList.length||!current.locked&&(suites.length||history.length))" class="form-panel flow-details">
+ <details v-if="current&&(taskList.length||!current.locked&&(suites.length||history.length))" class="form-panel flow-details panel-card">
   <summary>{{label('本地标准评测集','Benchmark suites')}}</summary>
   <div class="button-row" v-if="taskList.length"><input v-model="name" :placeholder="label('题集名称','Suite name')" maxlength="100"/><button class="secondary" :disabled="busy||!name.trim()" @click="save">{{label('仅保存题目与材料','Save cases only')}}</button></div>
-  <div class="button-row" v-if="!current.locked&&suites.length"><select v-model="selected"><option v-for="suite in suites" :value="suite.id">{{suite.name}} · {{suite.count}}</option></select><button class="secondary" :disabled="busy||!selected" @click="load">{{label('载入题库','Load cases')}}</button></div>
-  <label v-if="!current.locked&&history.length">{{label('历史锚题 · 同源题目比例','Historical anchors · matched cases %')}}<select v-model="anchorSource"><option value="">—</option><option v-for="source in history" :value="source.id">{{source.name}}</option></select><input v-if="anchorSource" v-model.number="anchorPercent" type="number" min="1" max="100"/></label>
+  <div class="button-row" v-if="!current.locked&&suites.length"><select v-model="selected" :aria-label="label('本地标准评测集','Benchmark suites')"><option v-for="suite in suites" :key="suite.id" :value="suite.id">{{suite.name}} · {{suite.count}}</option></select><button class="secondary" :disabled="busy||!selected" @click="load">{{label('载入题库','Load cases')}}</button></div>
+  <div v-if="!current.locked&&history.length" class="form-grid panel-row"><label :class="{span2:!anchorSource}">{{label('历史锚题 · 同源题目比例','Historical anchors · matched cases %')}}<select v-model="anchorSource"><option value="">—</option><option v-for="source in history" :key="source.id" :value="source.id">{{source.name}}</option></select></label><label v-if="anchorSource">%<input v-model.number="anchorPercent" type="number" min="1" max="100"/></label></div>
  </details>
 </template>

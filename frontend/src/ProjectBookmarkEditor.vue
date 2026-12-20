@@ -51,29 +51,29 @@ async function remove(id: string) {
 <template>
   <div class="project-bookmark-editor">
     <div class="bookmark-editor-actions">
-      <span role="status">{{ status || `${modelValue.length} 个书签 · 修改后自动保存` }}</span>
+      <span role="status">{{localize(status||'')||localize('{count} 个书签 · 修改后自动保存',{count:modelValue.length})}}</span>
       <button ref="addButton" type="button" @click="edit(null, $event)"><Plus :size="16"/>{{localize('添加书签')}}</button>
     </div>
     <ul v-if="modelValue.length" class="bookmark-editor-list">
       <li v-for="(b,index) in modelValue" :key="b.id" class="bookmark-editor-row">
-        <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="`打开书签 ${b.name}（新标签页）`">
+        <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="localize('打开书签 {name}（新标签页）',{name:b.name})">
           <strong>{{ b.name }}</strong><span>{{ b.url }}</span>
         </a>
-        <div class="bookmark-row-actions"><button type="button" :disabled="index===0" aria-label="上移书签" @click="reorder(index,-1)"><ArrowUp :size="16"/></button><button type="button" :disabled="index===modelValue.length-1" aria-label="下移书签" @click="reorder(index,1)"><ArrowDown :size="16"/></button>
-          <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="`跳转 ${b.name}`" title="新标签页打开"><ExternalLink :size="16"/></a>
-          <button type="button" :aria-label="`编辑书签 ${b.name}`" title="编辑" @click="edit(b, $event)"><Pencil :size="16"/></button>
-          <button type="button" :aria-label="`删除书签 ${b.name}`" title="删除" @click="remove(b.id)"><Trash2 :size="16"/></button>
+        <div class="bookmark-row-actions"><button type="button" :disabled="index===0" :aria-label="localize('上移书签')" @click="reorder(index,-1)"><ArrowUp :size="16"/></button><button type="button" :disabled="index===modelValue.length-1" :aria-label="localize('下移书签')" @click="reorder(index,1)"><ArrowDown :size="16"/></button>
+          <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="localize('跳转 {name}',{name:b.name})" :title="localize('新标签页打开')"><ExternalLink :size="16"/></a>
+          <button type="button" :aria-label="localize('编辑书签 {name}',{name:b.name})" :title="localize('编辑')" @click="edit(b, $event)"><Pencil :size="16"/></button>
+          <button type="button" :aria-label="localize('删除书签 {name}',{name:b.name})" :title="localize('删除')" @click="remove(b.id)"><Trash2 :size="16"/></button>
         </div>
       </li>
     </ul>
     <p v-else class="bookmark-editor-empty">{{localize('还没有书签，添加后会显示在评审工作台左侧。')}}</p>
-    <form v-if="draft" class="bookmark-edit-form bookmark-add-form" @submit.prevent="save" :aria-label="adding ? '添加书签' : '编辑书签'">
-      <label>{{localize('名称')}}<input ref="nameInput" v-model="draft.name" required maxlength="200" placeholder="例如：医学资料库"/></label>
+    <form v-if="draft" class="bookmark-edit-form bookmark-add-form" @submit.prevent="save" :aria-label="localize(adding ? '添加书签' : '编辑书签')">
+      <label>{{localize('名称')}}<input ref="nameInput" v-model="draft.name" required maxlength="200" :placeholder="localize('例如：医学资料库')"/></label>
       <label>{{localize('网址')}}<input v-model="draft.url" type="url" required placeholder="https://"/></label>
 
 
-      <p v-if="error" role="alert">{{ error }}</p>
-      <div><button type="submit"><Check :size="16"/>{{ adding ? '保存书签' : '保存修改' }}</button><button type="button" @click="close"><X :size="16"/>{{localize('取消')}}</button></div>
+      <p v-if="error" role="alert">{{localize(error)}}</p>
+      <div><button type="submit"><Check :size="16"/>{{localize(adding ? '保存书签' : '保存修改')}}</button><button type="button" @click="close"><X :size="16"/>{{localize('取消')}}</button></div>
     </form>
   </div>
 </template>

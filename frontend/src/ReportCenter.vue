@@ -52,10 +52,10 @@ onMounted(()=>run(reload))
 </script>
 <template>
  <div class="project-manager" :aria-busy="loading">
-  <p v-if="error" role="alert" class="notice warning">{{error}}</p>
-  <p v-else-if="status||loading" role="status" class="notice">{{loading?localize('正在处理…'):status}}</p>
+  <p v-if="error" role="alert" class="notice warning">{{localize(error)}}</p>
+  <p v-else-if="status||loading" role="status" class="notice">{{localize(loading?'正在处理…':status)}}</p>
   <fieldset :disabled="loading">
-  <nav aria-label="报告分类">
+  <nav :aria-label="localize('报告分类')">
    <button v-for="[id,label] in tabs" :key="id" :aria-pressed="tab===id" @click="tab=id;status='';error=''">{{localize(label)}}</button>
   </nav>
   <ModelReport v-if="tab==='judge'" :pid="project.id" judge-only/>
@@ -81,9 +81,9 @@ onMounted(()=>run(reload))
   <section class="form-panel" v-if="tab==='checklist'||tab==='records'">
     <div class="section-heading">
      <h2>{{localize(tab==='checklist'?'评分清单与指标统计':'本地评审记录')}}</h2>
-     <select style="width:auto" aria-label="评价来源" v-model="basis"><option value="latest">{{localize('最新人工评价（复核优先）')}}</option><option value="original">{{localize('原始人工评价')}}</option></select>
+     <select style="width:auto" :aria-label="localize('评价来源')" v-model="basis"><option value="latest">{{localize('最新人工评价（复核优先）')}}</option><option value="original">{{localize('原始人工评价')}}</option></select>
     </div>
-    <p v-if="team.issued.length">{{localize('本页仅含本机评分。回传和仲裁结果请下载')}} <button class="text-button" @click="tab='team'">{{localize('多人 Excel')}}</button>。</p>
+    <p v-if="team.issued.length">{{localize('本页仅含本机评分。回传和仲裁结果请下载')}} <button class="text-button" @click="tab='team'">{{localize('多人 Excel')}}</button>{{localize('。')}}</p>
     <p v-else-if="pending">{{pending}} {{lang==='en'?'pending; missing ratings remain blank.':'条待检查，未评分项留空。'}}</p>
     <div v-if="tab==='checklist'" class="manager-actions">
       <label class="compact-check"><input v-model="drafts" type="checkbox"/>{{localize('统计包含草稿')}}</label>
@@ -107,7 +107,7 @@ onMounted(()=>run(reload))
       </details>
       <div v-if="team.reviewers.length<2" class="manager-actions"><span>{{localize('至少回收两份评分后可比较一致性')}}</span><button class="secondary" @click="emit('navigate','research')">{{localize('前往多人协作')}}</button></div>
       <div v-if="team.reviewers.length>=2" class="table-scroll"><table><thead><tr><th>{{localize('指标')}}</th><th>{{localize('有效任务')}}</th><th>{{localize('完全一致率')}}</th><th>{{localize('方法')}}</th><th>{{localize('系数')}}</th><th>{{localize('线性加权 κ')}}</th><th>{{localize('二次加权 κ')}}</th></tr></thead><tbody>
-       <tr v-for="m in team.metrics"><td>{{m.metric}}</td><td>{{m.n}}</td><td>{{m.exact==null?'—':(100*m.exact).toFixed(1)+'%'}}</td><td>{{m.method}}</td><td>{{value(m.value)}}</td><td>{{value(m.weighted)}}</td><td>{{value(m.quadratic??null)}}</td></tr>
+       <tr v-for="m in team.metrics"><td>{{localize(m.metric)}}</td><td>{{m.n}}</td><td>{{m.exact==null?'—':(100*m.exact).toFixed(1)+'%'}}</td><td>{{localize(m.method)}}</td><td>{{value(m.value)}}</td><td>{{value(m.weighted)}}</td><td>{{value(m.quadratic??null)}}</td></tr>
       </tbody></table></div>
      </section>
   </template>

@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, Form
 from .version import REVIEWER
 from .privacy import encrypt, decrypt
 
-from .case_images import image_names, image_files, clean_png
+from .case_images import image_names, image_files, clean_image
 from .quality import safety
 from .agreement import summarize
 from .archives import validate_snapshot, KEY, LIMIT, backup, checkpoint, decode, digest, download, encode, install
@@ -134,7 +134,12 @@ def restore(data):
         rows = [{**t,'id':t['code'],'raw':{},'review':{},'revisions':[],'ai_records':[]} for t in record['tasks']]
         p['case_images']=sorted(image_names(rows))
         if set(files)!=set(p['case_images']): raise ValueError()
-        return install(dict(project=p,tasks=rows),{name:clean_png(data) for name,data in files.items()},'open_assignment')
+        cleaned={}
+        for name,data in files.items():
+            ext,content=clean_image(data)
+            if not name.endswith('.'+ext): raise ValueError()
+            cleaned[name]=content
+        return install(dict(project=p,tasks=rows),cleaned,'open_assignment')
     except (TypeError,ValueError,KeyError,AttributeError,sqlite3.IntegrityError) as e:
         raise HTTPException(422,'项目内容不完整，未写入任何项目') from e
 

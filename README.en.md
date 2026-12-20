@@ -14,11 +14,15 @@ In this example, median waiting time fell from 32 to 21 minutes. The answer gets
 
 ## Local research workspace
 
-Move from design through calibration, blinded review and adjudication to unblinding. Register a protocol, reuse case suites, sample historical anchors from matched unblinded single-answer studies, inspect wide tables and save mappings. The protocol freezes at the first submission or assignment. Review PNGs, lab tables, linked evidence, conditional scales and harm flags. Press `?` for shortcuts. Disputes support masked third opinions and anonymous reconsideration.
+BioReview organizes offline clinical evaluation across four stages—**Design & Preparation → Calibration & Blind Review → Team Collaboration & Adjudication → Unblinding & Reproducible Results**—with both a cool-slate dark theme and a low-glare daylight light theme:
 
-Services and jobs are managed locally. Remote endpoints receive prompt content when used; redact first. After unblinding, the default research ZIP uses effective ratings (revisions and adjudication take precedence) and omits original documents and raw review text. Check free-text protocols, labels, model names and small cells before sharing. Including originals adds sensitive records.
+- **Study design & smart data prep**: Versioned protocol registration (frozen automatically at first submission or assignment), reusable local benchmark suites with historical anchor sampling, multi-model wide-table inspection and data quality checks (missing, duplicate, identical, truncated, privacy/model-leak redaction), and saved import mapping templates.
+- **Multimodal clinical blind-review workbench**: Resizable three-pane layout, Standard / Reading / Evidence views, compact header typography & outline toggle, full keyboard workflow (press `?` for shortcuts), and paragraph-aligned offline EN→ZH translation; supports per-case **PNG / JPEG / WebP** images (local EXIF/XMP stripping) plus **ZIP batch image import** matched by sample ID or image column, lightbox viewer (zoom, pan, brightness/contrast, area box), structured laboratory tables, and turn-level multi-turn conversation annotations.
+- **Dynamic rubrics & clinical safety gate**: Beyond 15 built-in criteria and 8 scoring schemes, supports **case-specific dynamic rubrics**, **conditional skip logic**, an independent **clinical safety red-flag gate**, and bidirectional annotation-to-evidence linking.
+- **Multi-model queues & academic adjudication**: Local multi-model service registry (OpenAI-compatible APIs and local Ollama), persistent backend batch generation queues (custom prompts with case context, pause/resume, failed-item retry), structured claim-by-claim evidence verification, and **LLM-as-a-Judge calibration**; team workflows include pre-review calibration gates, quality monitoring dashboards, masked third-opinion / Delphi reconsideration packets, and consensus adjudication.
+- **Reproducible statistics & publication figures**: Paired Wilcoxon signed-rank, McNemar, Friedman (complete blocks), exact sign tests with Holm correction, Bootstrap / Wilson 95% CIs, Bradley–Terry rankings, Cohen / linear & quadratic weighted κ, Fleiss κ, ICC(A,1), and Krippendorff’s α; specialty subgroup & safety profiles, **6 publication-grade figures (SVG & 300 DPI PNG)**, and an independent `analysis/reproduce_analysis.py` script.
 
-Extract the ZIP and run `python analysis/reproduce_analysis.py` (Python 3 + NumPy) to recompute JSON results from `data/` and `protocol_and_metadata.json`. Paired tests follow metric type. Friedman uses complete blocks; missing ratings are not zero. Figures support SVG and 300 DPI PNG.
+> **Privacy & reproducibility**: Remote endpoints receive prompt content only when explicitly configured and authorized; redact sensitive records first. After unblinding, the default research ZIP uses effective ratings (revisions and adjudication take precedence) and omits original source files and raw review prose unless explicitly included. Extract the ZIP and run `python analysis/reproduce_analysis.py` (Python 3 + NumPy only) to independently verify all summary tables and p-values.
 
 ## Choose a review design
 
@@ -137,7 +141,7 @@ Open **从摘要到结论 · 证据盲评** and select **继续练习** (Continu
 | --- | --- |
 | ![The project highlights Continue practice with two reviews left.](docs/screenshots/project.png) | ![Scores and 95% confidence intervals for two fictional models](docs/screenshots/comparison.png) |
 
-Your progress survives a restart. To try again, choose **新建项目 → 完整盲评练习**. The interface defaults to Chinese. **EN** translates part of the interface.
+Your progress survives a restart. To try again, choose **新建项目 → 完整盲评练习**. The interface supports full **ZH / EN** switching alongside independent dark and soft light workspace themes.
 
 ## Import your own data
 
@@ -149,9 +153,9 @@ For multiple answers to the same question, use one column per model. The headers
 | --- | --- | --- | --- |
 | Were patients more satisfied? | Waits fell by 11 minutes. No satisfaction survey was conducted. | We cannot tell. | 90% were satisfied. |
 
-In the preview, select the question column and both answer columns. Check the evidence mapping under optional fields. Confirm your rubric before the first submission or task assignment locks the scoring structure.
+In the preview, select the question column and model answer columns, run the interactive quality check panel for missing rows, duplicates or privacy clues, and verify optional fields such as evidence or image filenames. For multimodal studies, use **Batch import case images (ZIP)** after importing tasks to link PNG/JPEG/WebP files by sample ID or image column (with automatic EXIF/XMP metadata stripping). Confirm your rubric before the first submission or task assignment locks the scoring structure.
 
-If you only have questions, configure a model service under **API 与软件设置** and choose **只有题库 · 生成回答** during import. BioReview sends only the question column, without case context or reference answers, and collects the responses in a table for preview. Each selected model receives one request per question. Providers may charge for these requests.
+If you only have questions, register one or more model services under **API & settings** (including local Ollama), then use the persistent batch generation queue during import with custom system prompts and case context templates, pause/resume controls, and failed-item retries. Each selected model receives one request per question, and remote providers may charge for these requests.
 
 ## Rubrics and team review
 
@@ -159,7 +163,7 @@ If you only have questions, configure a model service under **API 与软件设�
 
 **Assignment and return.** Under **多人协作**, enter reviewer IDs and the number of reviewers per task. BioReview balances assignments. Each reviewer receives a separate `.brtask` file, can send a `.brprogress` snapshot and returns a `.brresult` file on completion. Progress reflects the last file the lead imported. Devices do not sync automatically.
 
-**Quality checks.** Include repeat tasks to check whether a reviewer makes the same judgment twice, or compare ratings with reference scores frozen by the lead. To resolve a disagreement, select a submitted score and record the reason. Original ratings and agreement statistics remain intact. See [offline review and adjudication (Chinese)](docs/RESEARCH_CN.md).
+**Quality checks & adjudication.** Use pre-review calibration gates, embedded repeat tasks, or reference gold scores frozen by the lead. Resolve disagreements with a consensus score, a selected reviewer rating, or by exporting masked third-opinion / Delphi reconsideration packets. Original ratings and agreement statistics remain intact. See [offline review and adjudication (Chinese)](docs/RESEARCH_CN.md).
 
 ## Read the report
 
@@ -170,7 +174,7 @@ Open **报告与成果导出** and choose the file that fits your analysis.
 | Missing scores, means and sample variances for local reviews | **过程清单** · Excel checklist |
 | Reasons, revisions and error annotations | **原始记录** · Full workbook or JSONL, plus long-format CSV for statistical analysis |
 | Individual ratings and adjudication decisions | **多人一致性** · Excel workbook |
-| Model comparisons and a draft methods section | **揭盲与模型对比** · Excel report, SVG charts and methods text |
+| Model comparisons, safety profile, subgroups & judge validation | **Unblinding & comparison** / **Judge validation** · Excel report, 6 SVG / 300 DPI PNG figures, methods draft and reproducible ZIP with `reproduce_analysis.py` |
 
 Paired comparisons use questions both models answered. Check the direction of each metric. Evidence consistency is a mean score, while hallucination is the proportion marked “yes”, where lower is better. The three fictional questions illustrate the analysis and cannot establish how real models perform.
 

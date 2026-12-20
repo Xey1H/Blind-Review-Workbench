@@ -30,11 +30,12 @@ def build_checklist(project, tasks, basis='latest', include_drafts=False):
             'id': task['id'], 'sample_id': task['sample_id'], 'response_id': task['response_id'],
             'question': task.get('question', ''), 'reviewer': author(project,review),
             'status': status, 'basis': '复核评价' if revised else '原始评价',
+            'harm':review.get('harm'),'case_raw':review.get('ratings',{}).get('case_rubric',{}).get('raw'),
             'flag': pending(task),'flag_reason':review.get('flag_reason'),'seconds':review.get('seconds'),
             'included': status == 'completed' or (include_drafts and status == 'draft'),
             'notes': review.get('notes', ''),
             'ratings': {m['id']: {'value': review.get('ratings', {}).get(m['id'], {}).get('value'),
-                                  'label': rating_label(m, review.get('ratings', {}).get(m['id'], {}).get('value')),
+                                  'label': '— (skip)' if review.get('ratings',{}).get(m['id'],{}).get('exempt') else rating_label(m, review.get('ratings', {}).get(m['id'], {}).get('value')),
                                   'reason': review.get('ratings', {}).get(m['id'], {}).get('reason', '')} for m in metrics},
         })
     selected = [r for r in rows if r['included']]
@@ -86,6 +87,8 @@ def checklist_sheets(snapshot):
                 except (TypeError, ValueError): pass
             row[f'{i}. {m["name"]}'] = None if missing(value) else rating['label'] if isinstance(value, list) or value in ('na', 'unknown') else value
             row[f'{i}. {m["name"]} · 理由'] = rating['reason']
+        row['安全性']=r['harm']
+        row['核查原始分']=r['case_raw']
         row['备注'] = r['notes']
         row['用时（秒）'] = r['seconds']
         row['待复核原因'] = r['flag_reason']

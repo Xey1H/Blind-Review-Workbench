@@ -7,15 +7,20 @@ import random
 import re
 import shutil
 import sqlite3
+from statistics import mean, median
+from collections import Counter
 
 from fastapi import APIRouter, HTTPException, UploadFile, Form
 from .version import REVIEWER
 from .privacy import encrypt, decrypt
 
+from .case_images import image_names, image_files, clean_png
+from .quality import safety
 from .agreement import summarize
-from .archives import KEY, LIMIT, backup, checkpoint, decode, digest, download, encode, install
+from .archives import validate_snapshot, KEY, LIMIT, backup, checkpoint, decode, digest, download, encode, install
 from .bookmarks import default_bookmarks, BOOKMARKS_VERSION
 from .materials import MATERIAL
+from .storage import freeze_protocol
 from .storage import (DATA, audit, conn, dump, editable, effective, now, pending, project,
                       save_project, tasks, uid, validate_ratings)
 
@@ -73,7 +78,17 @@ def archive(pid:str):
 
 @router.post('/projects/{pid}/backup')
 def protected_backup(pid:str,body:dict):
-    return download(encrypt(backup(pid),body.get('password')),f'BioReview-{pid[:8]}.bioreview')
+    plain=backup(pid)
+    protected=encrypt(plain,body.get('password'))
+    restored=decrypt(protected,body.get('password'))
+    kind,snapshot_data,files=decode(restored)
+    try:
+        validate_snapshot(snapshot_data,files)
+    except (KeyError,TypeError,ValueError) as exc:
+        raise HTTPException(409,'备份结构无效 / Invalid backup structure') from exc
+    if digest(restored)!=digest(plain) or kind!='backup':
+        raise HTTPException(500,'备份校验失败 / Backup verification failed')
+    return download(protected,f'BioReview-{pid[:8]}.bioreview')
 
 
 @router.get('/projects/{pid}/snapshots')
@@ -113,9 +128,13 @@ def restore(data):
                  assignment=dict(code=record['code'],digest=digest(dump(record).encode()),reviewer=reviewer),
                  metrics=record['metrics'],version=record['version'],mode='strict',locked=True,position=0,
                  created_at=now(),attachments=[],bookmarks=default_bookmarks(),bookmarks_version=BOOKMARKS_VERSION)
+        if record.get('calibration'):p['calibration']=record['calibration']
+        p['safety_enabled']=record.get('safety_enabled',True)
         if record.get('error_types'): p['error_types']=record['error_types']
         rows = [{**t,'id':t['code'],'raw':{},'review':{},'revisions':[],'ai_records':[]} for t in record['tasks']]
-        return install(dict(project=p,tasks=rows),{},'open_assignment')
+        p['case_images']=sorted(image_names(rows))
+        if set(files)!=set(p['case_images']): raise ValueError()
+        return install(dict(project=p,tasks=rows),{name:clean_png(data) for name,data in files.items()},'open_assignment')
     except (TypeError,ValueError,KeyError,AttributeError,sqlite3.IntegrityError) as e:
         raise HTTPException(422,'项目内容不完整，未写入任何项目') from e
 
@@ -141,9 +160,10 @@ def copy_project(pid:str, body:dict):
     if p.get('error_types'): new['error_types']=p['error_types']
     clean = []
     for t in rows:
-        material = {k:t[k] for k in (*MATERIAL,'sample_id','response_id','source_answer','source_answer_b','source_id','raw') if k in t}
+        material = {k:t[k] for k in (*MATERIAL,'images','sample_id','response_id','source_answer','source_answer_b','source_id','raw') if k in t}
         clean.append(dict(**material,id=uid(),review={},revisions=[],ai_records=[]))
-    return install(dict(project=new,tasks=clean),{},'copy_'+mode)
+    new['case_images']=sorted(image_names(clean))
+    return install(dict(project=new,tasks=clean),image_files(pid,clean),'copy_'+mode)
 
 
 @router.post('/projects/{pid}/undo-import')
@@ -175,9 +195,11 @@ def assignment(p, rows, code, reviewer):
     for t in rows:
         sid = samples.setdefault(t['code'] if plan and plan['repeat'] else t['sample_id'],f'S{len(samples)+1:05}')
         entry = {k:t[k] for k in MATERIAL if k in t}
+        if t.get('case_items'):entry['case_items']=t['case_items']
+        if t.get('images'): entry['images']=t['images']
         entry.update(code=t.get('code',t['id']),sample_id=sid,response_id=f'R{len(output)+1:04}')
         output.append(entry)
-    return dict(code=code,reviewer=reviewer,metrics=p['metrics'],version=p['version'],tasks=output,**({'error_types':p['error_types']} if p.get('error_types') else {}))
+    return dict(code=code,reviewer=reviewer,calibration=p.get('calibration',[]),safety_enabled=p.get('safety_enabled',True),metrics=p['metrics'],version=p['version'],tasks=output,**({'error_types':p['error_types']} if p.get('error_types') else {}))
 
 
 @router.post('/projects/{pid}/allocate')
@@ -217,10 +239,11 @@ def allocate(pid:str,body:dict):
             rng.shuffle(plan['order'])
             code=uid()
             data=assignment(p,rows,code,name)
-            z.writestr(name+'.brtask',encode('assignment',data))
+            z.writestr(name+'.brtask',encode('assignment',data,image_files(pid,data['tasks'])))
             inserts.append((pid,code,name,digest(dump(data).encode())))
     checkpoint(pid)
     with conn() as db:
+        freeze_protocol(p)
         db.executemany('INSERT INTO packages VALUES(?,?,?,?,NULL)',inserts)
         db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
     audit(pid,'allocate',dict(overlap=overlap,repeat=repeat,names=names))
@@ -267,14 +290,18 @@ def distribute(pid:str, body:dict):
     require(not p.get('decisions'),'已开始仲裁，不能继续分发')
     code = old['code'] if old else uid()
     data = assignment(p,rows,code,name)
+    if old and not data['calibration'] and data['safety_enabled']:
+        legacy={key:value for key,value in data.items() if key not in ('calibration','safety_enabled')}
+        if digest(dump(legacy).encode())==old['digest']:data=legacy
     checksum = digest(dump(data).encode())
-    out = encode('assignment',data)
+    out = encode('assignment',data,image_files(pid,data['tasks']))
     if old:
         require(checksum==old['digest'],'材料或量表已变化')
     else:
         if not packs: checkpoint(pid)
         p['locked']=True
         with conn() as db:
+            freeze_protocol(p)
             db.execute('INSERT INTO packages VALUES(?,?,?,?,NULL)',(pid,code,name,checksum))
             db.execute('UPDATE projects SET body=? WHERE id=?',(dump(p),pid))
         audit(pid,'issue',{'reviewer':name})
@@ -316,7 +343,8 @@ def merge(pid:str,file:UploadFile):
     pack = next((x for x in packages(pid) if x['code']==result.get('code')),None)
     require(pack and all(pack[k]==result.get(k) for k in ('reviewer','digest')),'项目、评审者或量表不匹配')
     require(not pack['result'],'该评审者的结果已经合并')
-    expected=p.get('allocation',{}).get(pack['reviewer'],{}).get('order') or [t.get('code',t['id']) for t in tasks(pid)]
+    expert=p.get('experts',{}).get(pack['code'])
+    expected=(expert or {}).get('keys') or p.get('allocation',{}).get(pack['reviewer'],{}).get('order') or [t.get('code',t['id']) for t in tasks(pid)]
     if kind=='progress':
         n=result.get('done')
         require(isinstance(n,int) and 0<=n<=len(expected),'无效进度')
@@ -325,10 +353,13 @@ def merge(pid:str,file:UploadFile):
         return {'reviewer':pack['reviewer'],'progress':True}
     scores = result.get('scores')
     require(isinstance(scores,dict) and set(scores)==set(expected),'任务清单不匹配')
-    for r in scores.values():
+    lookup={row.get('code',row['id']):row for row in tasks(pid)}
+    repeat=p.get('allocation',{}).get(pack['reviewer'],{}).get('repeat',{})
+    for code,r in scores.items():
         require(isinstance(r,dict) and isinstance(r.get('ratings'),dict) and r.get('status')=='completed' and r.get('reviewer_key')==pack['code']
                 and r.get('reviewer_id')==pack['reviewer'] and not r.get('flag'),'评分状态或评审者身份异常')
-        validate_ratings(p,r.get('ratings'),True)
+        safety(p,r)
+        validate_ratings(p,r.get('ratings'),True,lookup[repeat.get(code,code)])
     checkpoint(pid)
     with conn() as db:
         changed = db.execute('UPDATE packages SET result=? WHERE project_id=? AND code=? AND result IS NULL',
@@ -341,9 +372,15 @@ def merge(pid:str,file:UploadFile):
 def report(pid):
     p = owner(pid)
     packs = packages(pid)
+    experts=[item for item in packs if item['code'] in p.get('experts',{})]
+    packs=[item for item in packs if item not in experts]
     results = [json.loads(r['result']) for r in packs if r['result']]
     rows=tasks(pid)
     data = summarize(p,rows,results)
+    data['expert_pending']=sum(not item['result'] for item in experts)
+    for difference in data['differences']:
+        code,metric=difference['key'].split(':',1)
+        difference['opinions']=[dict(round=p['experts'][item['code']]['round'],rating=json.loads(item['result'])['scores'][code]['ratings'].get(metric)) for item in experts if item['result'] and code in p['experts'][item['code']]['keys']]
     if p.get('allocation') and len(results)>1:
         from itertools import combinations
         data['metrics']=[]
@@ -360,7 +397,9 @@ def report(pid):
         data['issued'].append(dict(name=name,received=bool(item['result']),total=total,
             done=total if item['result'] else progress.get('done',0),time=progress.get('time')))
     data['quality']=[]
-    for result in results:
+    lookup={row.get('code',row['id']):row for row in rows}
+    local={key:effective(row) for key,row in lookup.items() if effective(row).get('status')=='completed'}
+    for result in results or ([dict(reviewer=p['reviewer_id'],scores=local)] if local else []):
         name=result['reviewer']
         ratings=result['scores']
         pairs=p.get('allocation',{}).get(name,{}).get('repeat',{})
@@ -377,8 +416,28 @@ def report(pid):
                     matches.append(norm(a)==norm(b))
             return f'{sum(matches)} / {len(matches)}' if matches else '—'
         repeat=compare({k:ratings[v]['ratings'] for k,v in pairs.items()})
-        data['quality'].append(dict(reviewer=name,repeat=repeat,gold=compare(p.get('gold',{})),
-                                seconds=sum(seconds) if seconds else None,fast=sum(t<5 for t in seconds) if seconds else None))
+        fast=[];distribution={}
+        for key,rating in ratings.items():
+            case=lookup.get(pairs.get(key,key),{})
+            threshold=p.get('fast_seconds') or max(3,len(case.get('response',''))/60)
+            if isinstance(rating.get('seconds'),int) and rating['seconds']<threshold:fast.append(case.get('sample_id'))
+        for metric in p['metrics']:
+            values=[rating['ratings'].get(metric['id'],{}).get('value') for rating in ratings.values()]
+            numeric=[float(value) for value in values if isinstance(value,(str,int,float)) and re.fullmatch(r'-?\d+(?:\.\d+)?',str(value))]
+            if numeric:
+                high=metric['scheme'].get('max') or len(metric['scheme'].get('options',[]))
+                distribution[metric['name']]=dict(mean=mean(numeric),ceiling=numeric.count(high)/len(numeric))
+        data['quality'].append(dict(reviewer=name,repeat=repeat,gold=compare(p.get('gold',{})),distribution=distribution,
+            seconds=sum(seconds) if seconds else None,fast=len(fast),fast_cases=fast,mean=mean(seconds) if seconds else None,median=median(seconds) if seconds else None))
+    for row in data['quality']:
+        for name,stats in row['distribution'].items():
+            peers=[other['distribution'][name]['mean'] for other in data['quality'] if other is not row and name in other['distribution']]
+            if peers:
+                stats['offset']=stats['mean']-mean(peers)
+                metric=next(item for item in p['metrics'] if item['name']==name)
+                scheme=metric['scheme']
+                span=float(scheme.get('max') or len(scheme.get('options',[])))-float(scheme.get('min') or 0)
+                stats['outlier']=span>0 and abs(stats['offset'])>=span*.2
     return data
 
 
@@ -390,6 +449,34 @@ def team(pid:str):
     return data
 
 
+@router.post('/projects/{pid}/expert')
+def expert(pid:str,body:dict):
+    record=owner(pid);editable(record)
+    kind=body.get('round')
+    require(kind in ('tie','delphi'),'Invalid round')
+    data=report(pid)
+    keys={item['key'].split(':',1)[0] for item in data['differences'] if not item['decision']}
+    require(keys and len(data['reviewers'])==len(data['issued']),'No unresolved differences')
+    rows=[row for row in tasks(pid) if row.get('code',row['id']) in keys]
+    random.SystemRandom().shuffle(rows)
+    code=uid();name=kind+'-'+code[:8]
+    packet=assignment(record,rows,code,name)
+    if kind=='delphi':
+        summaries={}
+        for difference in data['differences']:
+            if difference['decision']:continue
+            key=difference['key'].split(':',1)[0]
+            counts=Counter(dump(value) for value in difference['values'] if value not in (None,'',[]))
+            summaries.setdefault(key,[]).append(dict(metric=difference['metric'],counts=[dict(value=json.loads(value),n=counts[value]) for value in sorted(counts)]))
+        for entry in packet['tasks']:entry['delphi']=summaries[entry['code']]
+    result=encode('assignment',packet,image_files(pid,rows))
+    record.setdefault('experts',{})[code]=dict(keys=sorted(keys),round=kind)
+    with conn() as db:
+        db.execute('INSERT INTO packages VALUES(?,?,?,?,NULL)',(pid,code,name,digest(dump(packet).encode())))
+        db.execute('UPDATE projects SET body=? WHERE id=?',(dump(record),pid))
+    audit(pid,'expert_issue',kind)
+    return download(result,name+'.brtask')
+
 @router.post('/projects/{pid}/decision')
 def decide(pid:str,body:dict):
     p = owner(pid)
@@ -399,8 +486,15 @@ def decide(pid:str,body:dict):
     item = next((r for r in data['differences'] if r['key']==body.get('key')),None)
     name = body.get('reviewer')
     reason = str(body.get('reason','')).strip()
-    require(item and name in item['reviewers'] and reason,'请选择采用的评价并填写理由')
-    decision = dict(reviewer=name,value=item['values'][item['reviewers'].index(name)],reason=reason,
+    require(item and reason and (name in item['reviewers'] or name=='@consensus'),'请填写仲裁依据 / Explain decision')
+    code,key=item['key'].split(':',1)
+    if name=='@consensus':
+        value=body.get('value')
+        metric=next(metric for metric in p['metrics'] if metric['id']==key)
+        validate_ratings({'metrics':[{**metric,'condition':None,'case_specific':False,'required':True}]},{key:{'value':value,'reason':reason}},True)
+    else:value=item['values'][item['reviewers'].index(name)]
+    annotations=[entry for pack in packages(pid) if pack['result'] for entry in json.loads(pack['result'])['scores'].get(code,{}).get('annotations') or []] if body.get('merge_annotations') else []
+    decision = dict(reviewer=name,value=value,reason=reason,annotations=annotations,
                     at=now(),by=p['reviewer_id'])
     p.setdefault('decisions',{})[item['key']]=decision
     save_project(p)
@@ -415,6 +509,7 @@ def reveal(pid:str,body:dict):
     require(body.get('name')==p['name'],'请输入完整项目名称')
     rows = tasks(pid)
     data = report(pid)
+    require(not data.get('expert_pending'),'请先回收裁决 / Await expert review')
     require(rows and len(data['reviewers'])==len(data['issued']),'请先导入数据并回收所有已分发的结果')
     if not data['issued'] or (not p.get('reference_only') and any(t.get('review') for t in rows)):
         require(all(effective(t).get('status')=='completed' and not pending(t) for t in rows),'请完成本地评分并处理待复核标记')

@@ -5,9 +5,11 @@ from math import exp, lgamma, log, sqrt
 from statistics import mean
 
 import numpy as np
-from fastapi import HTTPException
-from .storage import effective
-from .version import VERSION
+if __package__:
+    from fastapi import HTTPException
+    from .storage import effective
+    from .version import VERSION
+    from .advanced import describe, paired, holm, friedman
 
 
 def sign_test(up,down):
@@ -134,19 +136,22 @@ def report(p,tasks,team):
                 errors[model,mark.get('type','其他'),mark.get('severity','未指定')]+=1
     if len({k[2] for k in grouped})>50:
         raise HTTPException(422,'组别超过 50 个，请检查模型字段是否误用了逐条唯一编号')
-    stats,pairs,ab,distribution=[],[],[],[]
+    stats,pairs,ab,distribution,overall=[],[],[],[],[]
     matrix=defaultdict(dict)
     for (metric,kind,model),samples in sorted(grouped.items()):
         sample_means={sid:mean(x) for sid,x in samples.items()}
         values=list(sample_means.values())
         matrix[metric,kind][model]=sample_means
         ci=wilson(sum(values),len(values)) if kind=='binary' and all(v in (0,1) for v in values) else interval(values)
-        stats.append(dict(metric=metric,model=model,n=len(values),mean=mean(values),low=ci[0],high=ci[1],kind=kind))
+        stats.append(dict(metric=metric,model=model,n=len(values),mean=mean(values),low=ci[0],high=ci[1],kind=kind,**describe(values)))
         for value,n in sorted(Counter(values).items()):
             distribution.append(dict(metric=metric,model=model,value=value,n=n))
     for (metric,kind),cols in matrix.items():
         if len(cols)>50:
             raise HTTPException(422,'组别超过 50 个，请检查模型字段是否误用了逐条唯一编号')
+        if len(cols)>=3 and kind in ('numeric','level'):
+            complete=sorted(set.intersection(*(set(column) for column in cols.values())))
+            if len(complete)>1:overall.append(dict(metric=metric,**friedman([[cols[model][key] for model in sorted(cols)] for key in complete])))
         for left,right in combinations(sorted(cols),2):
             common=sorted(cols[left].keys() & cols[right].keys())
             if not common: continue
@@ -154,7 +159,9 @@ def report(p,tasks,team):
             up,down=sum(v>0 for v in diff),sum(v<0 for v in diff)
             lo,hi=interval(diff)
             pairs.append(dict(metric=metric,left=left,right=right,n=len(diff),delta=mean(diff),
-                              low=lo,high=hi,nonzero=up+down,p=sign_test(up,down)))
+                              low=lo,high=hi,nonzero=up+down,p=sign_test(up,down),
+                              **paired([cols[left][key] for key in common],[cols[right][key] for key in common],kind)))
+    holm(pairs)
     for (metric,left,right),samples in sorted(preferences.items()):
         results=Counter(v[0] for v in samples.values() if len(v)==1)
         excluded+=sum(len(v)>1 for v in samples.values())
@@ -169,10 +176,10 @@ def report(p,tasks,team):
         adj=max(adj,min(1.,r['p']*(len(valid)-i)))
         r['adjusted']=adj
     annotations=[dict(model=k[0],category=k[1],severity=k[2],count=n) for k,n in errors.most_common()]
-    author_count=len(team['reviewers']) or 1
+    author_count=p.get('reviewer_count') or len(team['reviewers']) or 1
     metrics='、'.join(m['name'] for m in p['metrics'])
     methods=(f"使用 BioReview {VERSION} 分析 {len(tasks)} 条评审任务，指标为{metrics}。"
-             f"分析使用 {author_count} 位评审者的"+('独立回传评价，分歧取仲裁值。' if team['reviewers'] else '本地人工评价，复核优先。')+
+             f"分析使用 {author_count} 位评审者的"+('独立回传评价，分歧取仲裁值。' if team['reviewers'] or p.get('reviewer_count') else '本地人工评价，复核优先。')+
              "按样本编号匹配问题，每个模型在同一问题上的重复数值取均值。排除未评分、不适用和无法判断。"
              "均值与配对均值差采用按问题重抽样的百分位法估计 95% 区间（2000 次，种子 2026），二元比例与胜率采用 Wilson 区间。"
              "两两比较采用双侧精确符号检验，零差值不计入检验。A/B 胜率只计算分出胜负的任务。所有有效检验采用 Holm 校正。")
@@ -185,4 +192,4 @@ def report(p,tasks,team):
     if ranking: methods+=' 排序使用 Bradley–Terry 模型，仅纳入有胜负且比较图连通的结果，采用 L2 惩罚（系数 1），报告相对对数强度。'
     if p.get('demo')=='starter':
         methods='本练习使用虚构材料和预填示范评分，仅展示分析流程。'+methods
-    return dict(stats=stats,pairs=pairs,ab=ab,ranking=ranking,errors=annotations,distribution=distribution,methods=methods,excluded=excluded)
+    return dict(overall=overall,stats=stats,pairs=pairs,ab=ab,ranking=ranking,errors=annotations,distribution=distribution,methods=methods,excluded=excluded)

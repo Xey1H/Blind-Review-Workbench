@@ -39,6 +39,8 @@ if reviewer:
     args+=['--add-data',f'{marker}{os.pathsep}.','--exclude-module','ctranslate2','--exclude-module','sentencepiece']
 else:
     args+=['--collect-all','ctranslate2','--collect-all','sentencepiece']
+for module in ('advanced','agreement','comparison','reproduce'):
+    args+=['--add-data',f'{root/"backend"/(module+".py")}{os.pathsep}backend']
 for name,dest in [(pub,'.'),('frontend/dist','frontend/dist'),('LICENSE','.'),('THIRD_PARTY_NOTICES.md','.'),
                   ('licenses','licenses')]:
     args+=['--add-data',f'{root/name}{os.pathsep}{dest}']

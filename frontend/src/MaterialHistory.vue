@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const {ui:localize}=useWorkspace()
+import {useWorkspace} from './useWorkspace'
 import {computed,ref,watch} from 'vue'
 import {useProjectAction,type Row,type Ask} from './useProjectAction'
 const props=defineProps<{project:Row,tasks:Row[],ask:Ask}>()
@@ -25,16 +27,16 @@ function undo(){
   <p v-else-if="status||loading" role="status" class="notice">{{loading?'正在处理…':status}}</p>
   <fieldset :disabled="loading">
     <section class="form-panel">
-     <div class="section-heading"><h2>已导入 {{tasks.length}} 条任务</h2><button v-if="!project.locked&&last" class="secondary" @click="undo">撤销最后一批导入</button></div>
+     <div class="section-heading"><h2>已导入 {{tasks.length}} 条任务</h2><button v-if="!project.locked&&last" class="secondary" @click="undo">{{localize('撤销最后一批导入')}}</button></div>
      <details v-if="last" class="info"><summary>已导入 {{project.imports.length}} 批 · 最近 {{last.count}} 条</summary>
        <div v-for="(batch,i) in project.imports" :key="batch.token">第 {{Number(i)+1}} 批 · {{batch.count}} 条 {{batch.randomized?' · 已随机化':''}} {{batch.balance_ab?' · A/B 平衡':''}}</div>
      </details>
      <details class="info">
-      <summary>查找已导入任务</summary>
-      <div class="manager-actions"><input aria-label="搜索已导入任务" v-model="search" type="search" placeholder="搜索编号、问题或回答" @input="page=0"/><select v-if="specialties.length" v-model="specialty" aria-label="专科" @change="page=0"><option value="">全部专科</option><option v-for="s in specialties">{{s}}</option></select></div>
+      <summary>{{localize('查找已导入任务')}}</summary>
+      <div class="manager-actions"><input aria-label="搜索已导入任务" v-model="search" type="search" placeholder="搜索编号、问题或回答" @input="page=0"/><select v-if="specialties.length" v-model="specialty" aria-label="专科" @change="page=0"><option value="">{{localize('全部专科')}}</option><option v-for="s in specialties">{{s}}</option></select></div>
      <p v-if="search.trim()||specialty" role="status">匹配 {{rows.length}} 条任务</p>
-     <div v-for="r in rows.slice(page*25,page*25+25)" :key="r.id" class="manager-row"><strong>{{r.sample_id}} / {{r.response_id}}</strong><span>{{r.question}}</span><button class="text-button" @click="emit('locate',r.id)">在工作台打开</button></div>
-     <div v-if="rows.length>25" class="manager-actions"><button class="secondary" :disabled="!page" @click="page--">上一页</button>{{page+1}} / {{Math.ceil(rows.length/25)}}<button class="secondary" :disabled="(page+1)*25>=rows.length" @click="page++">下一页</button></div>
+     <div v-for="r in rows.slice(page*25,page*25+25)" :key="r.id" class="manager-row"><strong>{{r.sample_id}} / {{r.response_id}}</strong><span>{{r.question}}</span><button class="text-button" @click="emit('locate',r.id)">{{localize('在工作台打开')}}</button></div>
+     <div v-if="rows.length>25" class="manager-actions"><button class="secondary" :disabled="!page" @click="page--">{{localize('上一页')}}</button>{{page+1}} / {{Math.ceil(rows.length/25)}}<button class="secondary" :disabled="(page+1)*25>=rows.length" @click="page++">{{localize('下一页')}}</button></div>
      </details>
     </section>
   </fieldset>

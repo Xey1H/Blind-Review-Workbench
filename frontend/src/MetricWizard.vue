@@ -4,7 +4,7 @@ import {ChevronLeft,ChevronRight,Check,CheckCircle2,CornerDownLeft,CircleAlert} 
 import {ratingProblem,reasonRequirement} from './reviewFlow'
 
 type Obj=Record<string,any>
-const props=defineProps<{metrics:Obj[],modelValue:Obj,taskKey:string,disabled:boolean,busy:boolean,language:string}>()
+const props=defineProps<{items?:Obj[],metrics:Obj[],modelValue:Obj,taskKey:string,disabled:boolean,busy:boolean,language:string}>()
 const emit=defineEmits(['update:modelValue','complete'])
 const index=ref(0),stage=ref<'score'|'reason'>('score'),message=ref('')
 const panel=ref<HTMLElement|null>(null),reasonInput=ref<HTMLTextAreaElement|null>(null),numberInput=ref<HTMLInputElement|null>(null)
@@ -34,6 +34,15 @@ function summaryIssue(m:Obj){
  return validation(m,false)?'评分无效':'需填写理由'
 }
 function displayScore(m:Obj){const value=props.modelValue[m.id]?.value;const label=(v:any)=>v==='na'?(en.value?'Not applicable':'不适用'):v==='unknown'?(en.value?'Cannot judge':'无法判断'):m.scheme.options.find((o:Obj)=>String(o.value)===String(v))?.label??String(v);return missing(value)?(en.value?'Not rated':'未评'):Array.isArray(value)?value.map(label).join('、'):label(value)}
+function checkItem(index:number){
+ const selected=new Set<number>(rating.value.selected||[])
+ if(index<0)selected.clear();else if(selected.has(index))selected.delete(index);else selected.add(index)
+ const weights=(props.items||[]).map(item=>Number(item.weight))
+ const raw=weights.reduce((sum,weight,key)=>sum+(selected.has(key)?weight:0),0)
+ const max=weights.reduce((sum,weight)=>sum+Math.max(0,weight),0),min=weights.reduce((sum,weight)=>sum+Math.min(0,weight),0)
+ const ratio=max?raw/max:min?1-raw/min:0
+ update({selected:[...selected],raw,value:Number((100*Math.min(1,Math.max(0,ratio))).toFixed(2))})
+}
 function update(patch:Obj){if(props.disabled||props.busy||!metric.value)return;message.value='';emit('update:modelValue',{...props.modelValue,[metric.value.id]:{...rating.value,...patch}})}
 function pick(value:any){if(multiple.value){const values=Array.isArray(rating.value.value)?[...rating.value.value]:[];update({value:values.includes(value)?values.filter(v=>v!==value):[...values,value]})}else update({value});stage.value='score'}
 function revealReason(){reasonInput.value?.focus({preventScroll:true});reasonInput.value?.scrollIntoView({block:'nearest',behavior:'auto'})}
@@ -57,6 +66,7 @@ function keydown(e:KeyboardEvent){
  if(inside&&target.closest('button')&&!target.closest('.score-options'))return
  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(e.repeat)return;if(target===reasonInput.value||stage.value==='reason')advance();else focusReason();return}
  if(target.matches('input,textarea,select,[contenteditable]')||e.shiftKey)return
+ if(metric.value.case_specific)return
  if(metric.value.scheme.kind==='numeric'){
   if(/^\d$/.test(e.key)){e.preventDefault();update({value:Number(e.key)});void nextTick(()=>{numberInput.value?.focus()})}return
  }
@@ -79,7 +89,8 @@ onBeforeUnmount(()=>window.removeEventListener('keydown',keydown))
    <div class="metric-step-title"><h3>{{en?(metric.name_en||metric.name):metric.name}}<span v-if="metric.required" class="required"> *</span></h3><small>{{metric.scheme.kind==='numeric'?`${metric.scheme.min}–${metric.scheme.max}`:metric.scheme.kind==='level'?`${metric.scheme.options.length} 级评分`:multiple?'多选判断':'单选判断'}}</small></div>
    <p class="metric-definition">{{metric.definition}}</p>
    <fieldset :disabled="disabled||busy" :aria-label="metric.name">
-    <input v-if="metric.scheme.kind==='numeric'" ref="numberInput" class="metric-number-input" type="number" :min="metric.scheme.min" :max="metric.scheme.max" :step="metric.scheme.step" :value="['na','unknown'].includes(rating.value)?'':rating.value" :aria-label="metric.name+'评分'" @input="update({value:($event.target as HTMLInputElement).value===''?null:Number(($event.target as HTMLInputElement).value)});stage='score'" @focus="stage='score'"/>
+    <div v-if="metric.case_specific"><label v-for="(item,key) in items" :key="key"><input type="checkbox" :checked="rating.selected?.includes(key)" :disabled="disabled||busy" @change="checkItem(key)"/> {{item.item}} ({{item.weight}})</label><button @click="checkItem(-1)">{{en?'None apply':'均未命中'}}</button> {{rating.raw??'—'}} · {{rating.value??'—'}}%</div>
+    <input v-else-if="metric.scheme.kind==='numeric'" ref="numberInput" class="metric-number-input" type="number" :min="metric.scheme.min" :max="metric.scheme.max" :step="metric.scheme.step" :value="['na','unknown'].includes(rating.value)?'':rating.value" :aria-label="metric.name+'评分'" @input="update({value:($event.target as HTMLInputElement).value===''?null:Number(($event.target as HTMLInputElement).value)});stage='score'" @focus="stage='score'"/>
     <div v-else :class="['score-options',{'level-options':metric.scheme.kind==='level','binary-options':metric.scheme.kind!=='level'&&metric.scheme.options.length===2}]"><button v-for="(o,i) in metric.scheme.options" :key="o.value" type="button" :class="{picked:Array.isArray(rating.value)?rating.value.includes(o.value):rating.value===o.value}" :aria-pressed="Array.isArray(rating.value)?rating.value.includes(o.value):rating.value===o.value" :title="o.description||o.label" @focus="focusedOption=o" @mouseenter="focusedOption=o" @mouseleave="focusedOption=null" @blur="focusedOption=null" @click="pick(o.value)"><kbd v-if="Number(i)<10&&metric.scheme.kind!=='level'">{{Number(i)===9?0:Number(i)+1}}</kbd><span>{{o.label}}</span><small v-if="metric.scheme.kind==='rubric'">{{o.weight}} 分</small></button></div>
     <div v-if="metric.scheme.kind==='rubric'" class="muted">加权合计：{{metric.scheme.options.filter((o:Obj)=>Array.isArray(rating.value)&&rating.value.includes(o.value)).reduce((n:number,o:Obj)=>n+Number(o.weight||0),0)}}</div>
     <p v-if="anchorHint" class="metric-anchor" role="status">{{anchorHint}}</p><div class="special-options"><button v-if="metric.scheme.allow_na" :class="{picked:rating.value==='na'}" @click="update({value:'na'});stage='score'">N · {{en?'Not applicable':'不适用'}}</button><button v-if="metric.scheme.allow_unknown" :class="{picked:rating.value==='unknown'}" @click="update({value:'unknown'});stage='score'">U · {{en?'Cannot judge':'无法判断'}}</button><button v-if="!missing(rating.value)" @click="update({value:null});stage='score'">{{en?'Clear':'清除'}}</button></div>

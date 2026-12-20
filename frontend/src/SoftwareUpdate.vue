@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const {ui:localize}=useWorkspace()
+import {useWorkspace} from './useWorkspace'
 import {useProjectAction,type Row,type Ask} from './useProjectAction'
 const props=defineProps<{ask:Ask,build:Row}>()
 const {loading,error,status,run,request,confirm}=useProjectAction(props.ask)
@@ -21,9 +23,9 @@ function upgrade(e:Event){
   <fieldset :disabled="loading">
     <section class="form-panel">
      <h2>软件更新 · v{{build.version}}</h2>
-     <p>从项目发布页或研究负责人获取同平台的签名更新包，选择本地文件即可离线升级。</p>
-     <div class="manager-actions"><a class="secondary" href="https://github.com/Xey1H/Blind-Review-Workbench/releases" target="_blank" rel="noopener noreferrer">查看发布版本</a>
-     <label v-if="build.portable" class="file-select">安装更新包<input type="file" accept=".brupdate" @change="upgrade"/></label></div>
+     <p>{{localize('从项目发布页或研究负责人获取同平台的签名更新包，选择本地文件即可离线升级。')}}</p>
+     <div class="manager-actions"><a class="secondary" href="https://github.com/Xey1H/Blind-Review-Workbench/releases" target="_blank" rel="noopener noreferrer">{{localize('查看发布版本')}}</a>
+     <label v-if="build.portable" class="file-select">{{localize('安装更新包')}}<input type="file" accept=".brupdate" @change="upgrade"/></label></div>
     </section>
   </fieldset>
  </div>

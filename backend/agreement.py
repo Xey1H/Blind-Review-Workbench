@@ -38,6 +38,9 @@ def agreement(metric, matrix, n):
                 observed = mean(abs(order[a]-order[b]) for a,b in matrix)
                 chance = sum(left[a]*right[b]*abs(order[a]-order[b]) for a in left for b in right)/len(matrix)**2
                 result['weighted'] = 1-observed/chance if chance else None
+                observed2=mean((order[left_value]-order[right_value])**2 for left_value,right_value in matrix)
+                chance2=sum(left[first]*right[second]*(order[first]-order[second])**2 for first in left for second in right)/len(matrix)**2
+                result['quadratic']=1-observed2/chance2 if chance2 else None
         else:
             counts = Counter(x for row in matrix for x in row)
             expected = sum((v/(len(matrix)*n))**2 for v in counts.values())

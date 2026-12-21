@@ -749,6 +749,31 @@ def export(pid:str,fmt:str,include_raw:bool=False,basis:Literal['latest','origin
 @app.post('/api/demo/{kind}')
 def demo(kind:str):
     if kind=='starter': return create_starter()
+    if kind in ('smart_ckd','llm_dx_rct'):
+        import secrets
+        meta={
+            'smart_ckd':('Nature Medicine (2025) · SMART 试验盲评','真实顶刊摘要数据（Apperloo et al., Nature Medicine 2025, DOI: 10.1038/s41591-024-03327-6）· 3 题 2 模型匿名盲评示例，仅用于科研教学与软件体验。'),
+            'llm_dx_rct':('JAMA Network Open (2024) · LLM 诊断推理 RCT','真实顶刊摘要数据（Goh et al., JAMA Network Open 2024, CC-BY, DOI: 10.1001/jamanetworkopen.2024.40969）· 3 题 2 模型匿名盲评示例。'),
+        }
+        name,desc=meta[kind]
+        p=create_project(ProjectIn(name=name,description=desc,template='evidence'))
+        p['demo']=kind
+        p['metrics']=[m for m in metrics_for('evidence') if m['id'] in ('faithfulness','hallucination','uncertainty')]
+        p['mode']='strict'; p['locked']=True; p['config_confirmed']=True
+        save_project(p)
+        cases=json.loads((ROOT/'examples'/f'{kind}.json').read_text(encoding='utf-8'))
+        for i,case in enumerate(cases,1):
+            answers=list(case.pop('answers'))
+            secrets.SystemRandom().shuffle(answers)
+            for j,answer in enumerate(answers,1):
+                response=answer['response']; model=answer['model']
+                t={**case,'id':uid(),'sample_id':f'DEMO-{i:03}','response_id':f'R{j:02}',
+                   'specialty':'顶刊循证盲评','response':response,
+                   'instructions':'仅依据所附真实顶刊摘要数据核查模型回答，识别事实偏差、幻觉外推与局限性遗漏。',
+                   'raw':{**case,'response':response,'model':model},'source_answer':model,
+                   'multi_answer':True,'review':{},'revisions':[],'ai_records':[]}
+                save_task(p['id'],t)
+        return p
     if kind not in ('clinical','evidence','pairwise'): raise HTTPException(404)
     p=create_project(ProjectIn(name={'clinical':'临床医学问答 · 多维评价','evidence':'医学文献 · 证据一致性','pairwise':'匿名回答 · A/B 偏好'}[kind],description='虚构演示材料，仅用于软件体验，不用于临床决策。',template='evidence' if kind=='evidence' else 'clinical'))
     p['demo']=kind

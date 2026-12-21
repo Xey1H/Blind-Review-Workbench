@@ -150,7 +150,10 @@ class CoreFlow(unittest.TestCase):
             z=zipfile.ZipFile(io.BytesIO(c.get(base+'/export/zip?include_raw=true').content));self.assertIn('review_report.html',z.namelist());self.assertTrue(any(n.startswith('originals/') for n in z.namelist()));self.assertNotIn('api_key',z.read('review_config.json').decode())
             with conn() as db:self.assertEqual(db.execute('SELECT count(*) FROM tasks WHERE project_id=?',(p['id'],)).fetchone()[0],1)
             # Blank, unknown and not applicable remain distinct in exports.
-            for kind in ('clinical','evidence','pairwise'):self.assertEqual(c.post('/api/demo/'+kind).status_code,200)
+            for kind in ('clinical','evidence','pairwise','smart_ckd','llm_dx_rct'):self.assertEqual(c.post('/api/demo/'+kind).status_code,200)
+            for kind in ('smart_ckd','llm_dx_rct'):
+                jdemo=c.post('/api/demo/'+kind).json();jtasks=c.get('/api/projects/'+jdemo['id']+'/tasks').json()
+                self.assertEqual(len(jtasks),6);self.assertNotIn('示例模型',json.dumps(jtasks,ensure_ascii=False))
             demo=c.post('/api/demo/clinical').json();demo_base='/api/projects/'+demo['id'];before=c.get(demo_base+'/tasks').json()
             c.put(demo_base+'/tasks/'+before[0]['id']+'/review',json={'ratings':{},'notes':'顺序稳定性','status':'draft','annotations':[],'flag':False})
             self.assertEqual([t['id'] for t in c.get(demo_base+'/tasks').json()],[t['id'] for t in before])

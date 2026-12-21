@@ -56,7 +56,11 @@ function control(operation:string){action(async()=>{
   <p v-if="job.status==='running'||job.status==='paused'" class="muted">{{label('生成进度已保存在本地，返回此页可继续查看与操作。','Generation progress is saved locally. Return here to view and manage the job.')}}</p>
   <template v-if="importMode==='generate'&&(!job.id||job.status==='finished')">
    <div v-if="servicesLoaded&&!registered.length" class="notice">
-    <div><strong>{{label('尚未登记模型服务','No model services registered')}}</strong><p>{{available.length?label('可直接使用已保存的默认模型 API，也可前往设置添加更多模型。','You can use the saved default model API or add more models in settings.'):label('请在模型服务中添加至少一个服务，或配置默认模型 API。','Add at least one model service or configure the default model API.')}}</p><button class="secondary" :disabled="busy" @click="go('settings')">{{label('API 与软件设置','API & settings')}}</button></div>
+    <div>
+     <p v-if="!available.length">{{label('尚未登记模型服务，请先前往『API 与软件设置』新增模型服务（支持 DeepSeek、通义千问、OpenAI 或本机 Ollama）。','No model services are registered. Go to API & settings to add a model service (DeepSeek, Qwen, OpenAI or local Ollama).')}}</p>
+     <p v-else>{{label('可直接使用已保存的默认模型 API，也可前往设置添加更多模型。','You can use the saved default model API or add more models in settings.')}}</p>
+     <button class="secondary" :disabled="busy" @click="go('settings')">{{label('API 与软件设置','API & settings')}}</button>
+    </div>
    </div>
    <p v-if="!preview" class="muted">{{label('上传题库并选择问题列后，即可配置批量生成任务。','Upload a question bank and select the question column to configure a batch job.')}}</p>
    <template v-if="preview&&servicesLoaded&&available.length">

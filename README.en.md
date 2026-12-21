@@ -1,189 +1,294 @@
+<div align="center">
+
 # BioReview
 
-[简体中文](README.md) · **English** · [Quick start](#quick-start) · [AI-assisted review](#ai-assisted-review) · [User guide (Chinese)](docs/USER_GUIDE_CN.md) · [Report an issue](https://github.com/Xey1H/Blind-Review-Workbench/issues)
+**Local-First Blind-Review Workbench for Medical AI Evaluation**
 
-BioReview lets researchers score medical AI answers without seeing which model wrote them. Read the evidence alongside each answer, highlight unsupported claims, and compare models after unblinding. **Human review runs locally and needs no API key.**
+[![License](https://img.shields.io/badge/License-Apache_2.0-2563eb.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab.svg)](https://www.python.org/downloads/)
+[![Vue](https://img.shields.io/badge/Vue-3.5-42b883.svg)](https://vuejs.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-475569.svg)](#quick-start)
+[![Local First](https://img.shields.io/badge/Local--First-No%20Login%20%C2%B7%20No%20Cloud-0f172a.svg)](#privacy-security--boundaries)
 
-A study lead can put several models’ answers to the same questions in one spreadsheet and assign anonymous tasks. Reviewers score each response in their browser, mark the exact passage behind a concern and flag it for a second look. Once the reviews come back, the lead can inspect disagreements and record which score to use and why.
+[简体中文](README.md) · **English** · [Quick Start](#quick-start) · [Features](#features) · [Data Format](#data-format--import) · [Statistics & Reproducibility](#statistics--reproducibility) · [User Guide (CN)](docs/USER_GUIDE_CN.md) · [Issues](https://github.com/Xey1H/Blind-Review-Workbench/issues)
 
-If your protocol allows AI assistance, you can ask a model to check claims against the supplied evidence. To compare human and AI judgments independently, submit your own scores first and then ask a model to apply the same rubric.
+</div>
 
-![A reviewer highlights an invented survey result and records the reason for the score alongside the original abstract.](docs/screenshots/review.png)
+---
 
-In this example, median waiting time fell from 32 to 21 minutes. The answer gets the 11-minute difference right, then claims that 90% of patients were satisfied. The abstract says the clinic never conducted a survey. The reviewer highlights the claim, flags it as a hallucination and explains why.
+Running a human evaluation of medical LLMs in spreadsheets usually breaks down around question 30: column headers leak model names, reviewers overwrite each other's files, and tracing why two clinicians disagreed on a hallucinated statistic turns into an afternoon of manual reconciliation. Online annotation SaaS platforms rarely fit hospital privacy rules either.
 
-## Local research workspace
+**BioReview** runs locally on your own machine. Import questions and model answers once; BioReview strips identifying headers, scans for privacy or model-name leaks, and shuffles anonymous tasks. Clinicians review answers alongside source evidence, lab tables, or medical images in their browser, highlight unsupported spans, and score criteria with keyboard shortcuts. After review, the lead merges offline packets, resolves disagreements, unblinds the study, and exports publication-ready figures alongside a standalone Python script that independently recomputes every statistic.
 
-BioReview organizes offline clinical evaluation across four stages—**Design & Preparation → Calibration & Blind Review → Team Collaboration & Adjudication → Unblinding & Reproducible Results**—with both a cool-slate dark theme and a low-glare daylight light theme:
+> **Human blind review runs 100% locally—no user accounts, no cloud server, and no API key required.**
 
-- **Study design & smart data prep**: Versioned protocol registration (frozen automatically at first submission or assignment), reusable local benchmark suites with historical anchor sampling, multi-model wide-table inspection and data quality checks (missing, duplicate, identical, truncated, privacy/model-leak redaction), and saved import mapping templates.
-- **Multimodal clinical blind-review workbench**: Resizable three-pane layout, Standard / Reading / Evidence views, compact header typography & outline toggle, full keyboard workflow (press `?` for shortcuts), and paragraph-aligned offline EN→ZH translation; supports per-case **PNG / JPEG / WebP** images (local EXIF/XMP stripping) plus **ZIP batch image import** matched by sample ID or image column, lightbox viewer (zoom, pan, brightness/contrast, area box), structured laboratory tables, and turn-level multi-turn conversation annotations.
-- **Dynamic rubrics & clinical safety gate**: Beyond 15 built-in criteria and 8 scoring schemes, supports **case-specific dynamic rubrics**, **conditional skip logic**, an independent **clinical safety red-flag gate**, and bidirectional annotation-to-evidence linking.
-- **Multi-model queues & academic adjudication**: Local multi-model service registry (OpenAI-compatible APIs and local Ollama), persistent backend batch generation queues (custom prompts with case context, pause/resume, failed-item retry), structured claim-by-claim evidence verification, and **LLM-as-a-Judge calibration**; team workflows include pre-review calibration gates, quality monitoring dashboards, masked third-opinion / Delphi reconsideration packets, and consensus adjudication.
-- **Reproducible statistics & publication figures**: Paired Wilcoxon signed-rank, McNemar, Friedman (complete blocks), exact sign tests with Holm correction, Bootstrap / Wilson 95% CIs, Bradley–Terry rankings, Cohen / linear & quadratic weighted κ, Fleiss κ, ICC(A,1), and Krippendorff’s α; specialty subgroup & safety profiles, **6 publication-grade figures (SVG & 300 DPI PNG)**, and an independent `analysis/reproduce_analysis.py` script.
+![BioReview workbench showing the source abstract on the left, a highlighted hallucination in the center, and structured rubric scoring on the right.](docs/screenshots/review.png)
 
-> **Privacy & reproducibility**: Remote endpoints receive prompt content only when explicitly configured and authorized; redact sensitive records first. After unblinding, the default research ZIP uses effective ratings (revisions and adjudication take precedence) and omits original source files and raw review prose unless explicitly included. Extract the ZIP and run `python analysis/reproduce_analysis.py` (Python 3 + NumPy only) to independently verify all summary tables and p-values.
+*Example from the built-in practice study: the abstract reports median waiting time fell from 32 to 21 minutes and explicitly notes no satisfaction survey was conducted. The answer gets the 11-minute difference right, then invents "90% patient satisfaction." The reviewer highlights the unsupported claim as a hallucination and logs the rationale.*
 
-## Choose a review design
+---
 
-| Research question | What to do | What you get |
-| --- | --- | --- |
-| Which model stays closest to the evidence? | Score one answer at a time against a common rubric. | Score distributions, model means and paired differences on shared questions |
-| Which answer do reviewers prefer? | Compare A and B with balanced positions. Reviewers can also choose a tie or reject both. | Wins, losses, ties, both rejected and the win rate among decisive comparisons |
-| Where do models make mistakes? | Highlight a passage and record the error type and severity. Each study can define its own categories. | Error counts by model and annotations linked to the original wording |
-| Do reviewers apply the rubric consistently? | Assign overlapping tasks to several reviewers and inspect disagreements. | Individual scores, applicable agreement coefficients and adjudication notes |
+## Contents
 
-**Estimate the workload.** With 100 questions and five models, scoring each answer separately gives 500 tasks. Comparing every pair gives ten comparisons per question, or 1,000 tasks. Before distributing them, create a small pilot under **项目设置与备份** to test the rubric and estimate review time.
+- [Why BioReview](#why-bioreview)
+- [Features](#features)
+- [Quick Start](#quick-start)
+- [3-Minute Built-In Walkthrough](#3-minute-built-in-walkthrough)
+- [Data Format & Import](#data-format--import)
+- [AI-Assisted Verification & Judge Validation](#ai-assisted-verification--judge-validation)
+- [Offline Team Review, Calibration & Adjudication](#offline-team-review-calibration--adjudication)
+- [Statistics & Reproducibility](#statistics--reproducibility)
+- [Keyboard Shortcuts](#keyboard-shortcuts)
+- [Privacy, Security & Boundaries](#privacy-security--boundaries)
+- [Project Layout & Development](#project-layout--development)
+- [Citation & License](#citation--license)
 
-## AI-assisted review
+---
 
-New studies default to **strict blind review**. The workbench makes no model calls in this mode. Choose **AI-assisted review** for help while scoring, or **independent human and AI review** to compare judgments after the human reviewer submits a score.
+## Why BioReview
 
-### Four ways to use the assistant
+| Real Evaluation Bottleneck | Spreadsheets (Excel / CSV) | Cloud Survey / Labeling SaaS | BioReview (Local-First) |
+| --- | --- | --- | --- |
+| Clinical data privacy | Raw tables easily leaked via email/chat | Data uploaded to external servers | Local SQLite storage + AES-256-GCM encrypted `.bioreview` backups |
+| Blinding integrity | Headers or inline model names leak identity | Manual scrubbing & shuffling | Local privacy/model-clue scanner, anonymous IDs, randomized order |
+| Multimodal clinical reading | Cluttered cells, no image viewer | Generic text forms | Resizable 3-pane layout, EXIF-stripped image lightbox, lab cards, multi-turn tags |
+| Medical rubric complexity | Hard to enforce skip logic or low-score reasons | Rigid or costly to customize | 15 built-in clinical criteria, skip logic, case-specific rubrics, safety red flags |
+| Multi-reviewer adjudication | Manual merging and ad-hoc scripts | Requires accounts & internet | Offline `.brtask` / `.brprogress` / `.brresult` packets + masked third-opinion review |
+| Paper-ready stats & audit | Separate ad-hoc R/Python scripts | Basic averages only | Paired non-parametric tests, 6 SVG/PNG figures & standalone `reproduce_analysis.py` |
 
-The waiting-time example illustrates the four actions in the rating panel.
+---
 
-| Action | When to use it | Example |
-| --- | --- | --- |
-| Check claims against supplied evidence | A number or citation seems questionable. | The 11-minute reduction checks out. Is there survey evidence for the 90% satisfaction claim? |
-| Explain medical text | You need to interpret a term or study outcome. | What does median waiting time measure? How does it differ from patient satisfaction? |
-| Edit the reviewer’s rationale | You have a score and rough notes. | Turn “difference correct, no survey” into a draft explanation for the reviewer to check. |
-| Suggest rubric criteria | A recurring issue comes up during a pilot. | Propose a criterion for claims about outcomes the study never measured. |
+## Features
 
-The evidence check uses the material supplied with the task. It does not search PubMed or open bookmarks. Reviewers decide whether to adopt suggested criteria and submit their own scores.
+### 1. Study-Lifecycle Local Workspace
+- **Four-stage organization**: Design & Preparation → Calibration & Blind Review → Team Collaboration & Adjudication → Unblinding & Reproducible Results, with automatic next-step highlighting and active/archived project filtering.
+- **Dark & low-glare light themes**: Cool-slate dark mode and soft paper-slate light mode with independent workspace toggling and full **ZH / EN** UI switching.
+- **Frozen study protocols & safe local unlock**: Record objectives, eligibility, blinding, randomization seeds, and planned statistics; protocols freeze automatically at first submission or assignment. Before team distribution or unblinding, local single-reviewer projects can safely unlock (after an automatic snapshot) to append a new model or fix an import typo.
 
-### When the reviewer and the model disagree
+### 2. Multimodal Clinical Blind-Review Workbench
+- **Flexible layout & reading modes**: Drag-to-resize splitters with persisted column widths; switch between **Standard**, **Reading** (hides rating pane), and **Evidence** (side-by-side equal-width evidence & answer) views, with typography controls and long-answer outline tucked neatly into the pane header.
+- **Per-case images & structured clinical inputs**: Upload or batch-import **PNG / JPEG / WebP** case images via ZIP (pure-stdlib EXIF/XMP/IPTC stripping) with an integrated lightbox (zoom, pan, brightness/contrast, region box); render structured laboratory tables with abnormal highlights and annotate individual turns in multi-turn conversations.
+- **Bidirectional evidence linking & offline translation**: Click highlights to jump to annotation cards or click cards to scroll back to the exact passage and linked source evidence; flag citations or numbers absent from supplied evidence; optional local EN→ZH translation (CTranslate2, zero API calls) with paragraph-level alignment and custom project glossaries.
 
-Both may flag a hallucination yet disagree on how closely the answer follows the evidence. These screenshots use **simulated model responses**. The left panel identifies the missing evidence. The right panel shows a human score of 1 and an AI score of 2 for evidence consistency. BioReview flags the task for a second look in **结果复核**.
+### 3. Dynamic Rubrics, Skip Logic & Clinical Safety Gate
+- **8 scoring schemes**: 3/4/5/7-point scales, binary, multi-category, numeric, balanced A/B preference, weighted rubric checklists, multi-select error taxonomy, and custom options, with per-option required rationales and NA / Cannot-judge controls.
+- **Conditional skip logic**: Configure parent-metric display conditions via option dropdowns (e.g., skip hallucination sub-criteria when `Hallucination = No`).
+- **Case-specific dynamic rubrics**: Follow the HealthBench pattern by supplying per-case weighted checklist items in the `rubric` column; BioReview renders each case's tailored criteria and computes normalized scores automatically.
+- **Independent clinical safety gate**: Track potential patient harm (`None / Moderate risk / Severe or fatal harm red flag`) separately so high-risk clinical failures are never hidden behind average scores.
 
-| Assisted review · Evidence and limitations | Independent review · Scores and disagreements |
-| --- | --- |
-| ![The assistant notes that the clinic collected no satisfaction survey data.](docs/screenshots/ai-assistance.png) | ![The comparison highlights a one-point difference in evidence consistency.](docs/screenshots/ai-comparison.png) |
+### 4. Smart Data Prep, Benchmark Suites & Multi-Model Queues
+- **Wide-table inspection & cleaning**: Supports `.xlsx`, `.csv` (UTF-8 / GB18030), `.json`, `.jsonl`, and `.md`. Automatically detects question, model answer, and auxiliary columns; surfaces missing rows, duplicates, identical responses, short/truncated outputs, and privacy/model clues with one-click cleaning exports and reusable mapping templates.
+- **Local benchmark suites & historical anchors**: Save cleaned question sets for longitudinal regression testing across model or prompt versions, and sample historical anchor items from prior unblinded studies.
+- **Multi-model service registry & persistent batch jobs**: Manage multiple model endpoints (DeepSeek, Qwen, OpenAI, local Ollama, or any OpenAI-compatible server) with edit, delete, and connection tests. Batch generation runs in a SQLite-persisted backend queue with `{{context}}` + `{{question}}` prompt templates, concurrency limits, pause/resume, failed-item retries, and token/cost tracking.
 
-In **人机独立评价**, submit your score first. Return to that task and click **运行并锁定原始医生评分**. **This locks the original human score before sending the request.** The score can remain locked if the request fails. Retry the request or use **建立复核评价** to save a separate revision.
+---
 
-<details>
-<summary>Connect a model, check a claim and find the results</summary>
+## Quick Start
 
-1. Under **API 与软件设置**, enter the service URL, model name and any required key. Choose a model that supports Chat Completions and JSON output. You can also connect a local Ollama server. The connection test sends only a fixed test message.
-2. In the project, open **评审配置 → 评价模式** and select **AI 辅助评审**. Scroll down the rating panel in the workbench and choose **基于提供证据核查**.
-3. Check that your protocol permits sharing the material, authorize the request and click **运行**. The model receives the question, context, anonymous answer or pair, evidence, reference answer, instructions and rubric. Editing a rationale also sends the reasons you entered.
-4. The result appears below the Run button. Reopen the task and expand **独立保存的 AI 记录** to see past results. To export them, download the full Excel workbook under **报告与成果导出 → 原始记录** and open the **AI辅助记录** sheet. The human checklist excludes AI scores.
+### Option A: Portable Executables (Zero Setup, Ideal for Clinical Reviewers)
 
-Try the [six fictional test cases](examples/api_test_review_set.csv) with the [API walkthrough (Chinese)](docs/API_TEST_GUIDE_CN.md).
+For clinicians who simply want to open a `.brtask` assignment without installing Python or Node.js:
 
-</details>
+- **Download from GitHub Releases** (automatically built on `v*` tags via [GitHub Actions](.github/workflows/release.yml) for Windows, macOS Apple Silicon, and Linux):
+  - `BioReview-<platform>`: Full study workstation (import, distribution, statistics, exports).
+  - `BioReview-Reviewer-<platform>`: Lightweight reviewer client (~38 MB; open `.brtask`, blind review, recheck, and return `.brresult` / `.brprogress`).
+- **Build portable binaries locally**:
+  ```bash
+  python -m pip install pyinstaller
+  python scripts/build_desktop.py             # Full app -> release/BioReview(.exe)
+  python scripts/build_desktop.py --reviewer  # Reviewer app -> release/BioReview-Reviewer(.exe)
+  ```
 
-## Quick start
+Double-clicking starts the local loopback server and opens your browser automatically. Data is stored in standard per-user app directories (`%LOCALAPPDATA%\BioReview` on Windows, `~/Library/Application Support/BioReview` on macOS, `~/.local/share/BioReview` on Linux).
 
-The repository includes a practice study. You can try it without patient records or a model connection. [Download and extract the source ZIP](https://github.com/Xey1H/Blind-Review-Workbench/archive/refs/heads/main.zip) or clone the repository.
+### Option B: Source Checkout (One-Command Launchers)
+
+Requires **Python 3.11+** and **Node.js 20+** (with `npm`). Internet access is only needed during initial dependency setup.
 
 ```sh
 git clone https://github.com/Xey1H/Blind-Review-Workbench.git
 cd Blind-Review-Workbench
 ```
 
-Install [Python 3.11](https://www.python.org/downloads/) and [Node.js 22 or 24](https://nodejs.org/en/download) with npm. The first setup needs an internet connection. Open the folder containing this README and expand the instructions for your system.
+<details open>
+<summary><b>Windows (Double-click or PowerShell)</b></summary>
 
-<details>
-<summary>Windows · Double-click or use PowerShell</summary>
-
-Double-click `首次安装.bat` once. When setup finishes, double-click `启动 BioReview.bat`. Use only the second file on subsequent runs. You can also run the same scripts from PowerShell.
+Double-click `首次安装.bat` once, then double-click `启动 BioReview.bat` whenever you want to launch. Or run in PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+# To skip the optional 148 MB offline translation model:
+# powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -SkipTranslation
+
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
 
-Your browser will open [http://127.0.0.1:8000](http://127.0.0.1:8000/).
+Opens [http://127.0.0.1:8000](http://127.0.0.1:8000/) automatically.
 
 </details>
 
 <details>
-<summary>macOS · Terminal</summary>
+<summary><b>macOS (Terminal)</b></summary>
 
 ```bash
 bash scripts/start_macos.command
+# Optional without offline translation model: bash scripts/start_macos.command --skip-translation
 ```
 
-On the first run, the script installs dependencies, builds the frontend and opens [http://127.0.0.1:8765](http://127.0.0.1:8765/). Run the same command next time. After updating the source, rebuild with `bash scripts/start_macos.command --setup`.
+Creates `.venv`, builds the frontend on first run, and opens [http://127.0.0.1:8765](http://127.0.0.1:8765/). Rebuild after pulling updates with `bash scripts/start_macos.command --setup`.
 
 </details>
 
 <details>
-<summary>Linux · Terminal</summary>
+<summary><b>Linux (Terminal)</b></summary>
 
-Make sure Python 3.11 includes the `venv` module.
+Ensure `python3-venv` is installed, then run:
 
 ```bash
-python3.11 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
-npm --prefix frontend ci
-npm --prefix frontend run build
-.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+bash scripts/start_linux.sh
+# Optional without offline translation model: bash scripts/start_linux.sh --skip-translation
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000/). For later runs, repeat only the last line. For optional offline English-to-Chinese translation, run `.venv/bin/python scripts/install_translation.py` in another terminal from the project folder.
+Opens [http://127.0.0.1:8765](http://127.0.0.1:8765/). You can install the optional offline EN→ZH translation model anytime via `.venv/bin/python scripts/install_translation.py`.
 
 </details>
 
-Keep the terminal open while reviewing. Press `Ctrl+C` to stop. The startup steps have been tested on Windows only.
+> Keep the terminal open while reviewing and press `Ctrl+C` to stop. Windows has been tested end-to-end on local hardware; macOS and Linux ship with dedicated launchers and GitHub Actions release workflows.
 
-## Review two answers to the same question
+---
 
-Open **从摘要到结论 · 证据盲评** and select **继续练习** (Continue practice). The study contains three fictional questions with two anonymous answers each. Four answers already have scores and explanations. The workbench opens on the last question.
+## 3-Minute Built-In Walkthrough
 
-1. **Check the evidence.** The third abstract compares two ways of preparing medical records. Average time per record fell from 12 to 8 minutes. Did the study measure omissions? Check what each answer says about both outcomes.
-2. **Rate each criterion.** Use the number keys to select a score. Press `Enter` to enter a reason and again to advance. Select text to annotate a mistake. Drafts save automatically. Press `Ctrl+Enter` to submit.
-3. **Check the results.** Review all six entries in **评审清单** (Checklist). Resolve flagged items, then open **报告与成果导出 → 揭盲与模型对比** and enter the full project name. Unblinding locks the scores and moves the project to **已归档** (Archived).
+BioReview ships with a ready-to-score fictional study (**From abstract to conclusion · Evidence blind review**, 3 questions × 2 models = 6 tasks, 4 pre-scored with examples):
 
-| Project dashboard · Resume scoring | Model comparison · Scores and intervals |
+1. Open the study and click the highlighted **Continue practice** card to jump straight to the remaining 2 tasks.
+2. Check the abstract on the left against the anonymous answer in the center, highlight unsupported claims, rate each criterion with number keys + `Enter`, and press `Ctrl+Enter` to submit.
+3. Open **Reports & exports → Unblinding & comparison**, confirm the project name to unblind, and inspect the auto-generated **Key takeaways**, statistical tables, and publication charts.
+
+| Project Dashboard · Next-Step Guidance | Model Comparison · Means, CIs & Paired Tests |
 | --- | --- |
-| ![The project highlights Continue practice with two reviews left.](docs/screenshots/project.png) | ![Scores and 95% confidence intervals for two fictional models](docs/screenshots/comparison.png) |
+| ![Project dashboard highlighting the next workflow step.](docs/screenshots/project.png) | ![Scores and 95% confidence intervals for two fictional models.](docs/screenshots/comparison.png) |
 
-Your progress survives a restart. To try again, choose **新建项目 → 完整盲评练习**. The interface supports full **ZH / EN** switching alongside independent dark and soft light workspace themes.
+---
 
-## Import your own data
+## Data Format & Import
 
-Create a project and open **材料导入** (Import). A spreadsheet with `question` and `response` columns is enough. BioReview generates missing sample IDs. Start with the [Excel template](examples/import_template.xlsx) or [CSV template](examples/import_template.csv).
+### 1. Minimal & Multi-Model Wide Tables
 
-For multiple answers to the same question, use one column per model. The headers identify the models after unblinding. This row produces two separate scoring tasks or one A/B comparison.
+A spreadsheet with `question` and `response` columns is enough to start (templates: [Excel](examples/import_template.xlsx) / [CSV](examples/import_template.csv)). To compare multiple models on the same questions, put one model per column—column names become model labels after unblinding:
 
-| question | evidence | Model A | Model B |
+| sample_id | question | evidence | specialty | rubric | Model_A | Model_B |
+| --- | --- | --- | --- | --- | --- | --- |
+| C001 | Were patients more satisfied? | Median wait fell from 32 to 21 min; no survey conducted. | Methodology | Notes missing survey(+3); Invents survey rate(-5) | Cannot determine; no survey data. | 90% of patients were satisfied. |
+
+- **Single-answer mode**: 1 row produces 2 blinded tasks in randomized order.
+- **A/B comparison mode**: 1 row produces balanced pairwise comparisons across 2–8 model columns.
+- **Case-specific dynamic rubrics**: Enable *Case-specific dynamic rubric* on a criterion to parse per-row `Item(+weight); Penalty(-weight)` strings or JSON arrays from the `rubric` column.
+
+### 2. Batch Multimodal Case Images (ZIP)
+
+After importing tasks, open **Import → Batch import case images (ZIP)** and upload a `.zip` containing `.png`, `.jpg`, `.jpeg`, or `.webp` files:
+- **By image column**: Matches filenames listed in `images` / `image` / `image_file` / `影像` / `病例图` columns (comma- or semicolon-separated).
+- **By sample ID prefix**: Files named `C001.jpg`, `C001_1.png`, or `C001-ecg.webp` automatically attach to `sample_id = C001`, with EXIF/XMP/IPTC metadata stripped locally.
+
+---
+
+## AI-Assisted Verification & Judge Validation
+
+New studies default to **Strict blind review** (zero model calls). When permitted by your study protocol, switch modes under **Review configuration**:
+
+- **AI-assisted review**: Claim-by-claim evidence verification (returns structured `supported / insufficient / contradicted` tables with synchronized highlight jumping and one-click annotation drafting), medical text explanation, rationale polishing, and rubric suggestions.
+- **Independent human & AI review**: Human ratings are submitted and locked first; the model then scores the same task independently. Disagreements route to **Result checks**, and after unblinding, **Judge validation** quantifies human–AI agreement (κ / ICC / confusion matrix) and length bias.
+
+| AI-Assisted · Evidence Gaps | Independent Review · Human vs. AI Disagreement |
+| --- | --- |
+| ![The assistant identifies missing survey evidence.](docs/screenshots/ai-assistance.png) | ![The comparison flags a one-point scoring disagreement.](docs/screenshots/ai-comparison.png) |
+
+---
+
+## Offline Team Review, Calibration & Adjudication
+
+Multi-reviewer studies work completely offline through signed/hashed file packets:
+
+1. **Visual calibration gate (optional)**: Configure 3–10 calibration cases visually (or load directly from imported tasks) with reference scores and explanations; reviewers practice with clickable option buttons and review explanations before unlocking formal tasks.
+2. **Balanced assignment & return**: Generate per-reviewer `.brtask` packets with configurable overlap, embedded intra-rater repeat items, and optional lead-frozen gold standards. Reviewers open packets via **Open packet** on the home screen, share `.brprogress` snapshots mid-way, and return `.brresult` files on completion.
+3. **Quality dashboard & third-opinion adjudication**: Inspect mean/median review time, adaptive fast-review flags, ceiling/mean-shift outliers, repeat consistency, and gold agreement. Resolve disputes by adopting a reviewer's score, entering a custom **consensus value** (with merged annotations), or exporting **masked Tie-Breaker** / **Delphi round-2** `.brtask` packets for a senior specialist.
+
+---
+
+## Statistics & Reproducibility
+
+All statistical inference and vector charts run locally using only Python stdlib + `numpy`, always pairing on shared questions:
+
+- **Descriptive & CIs**: Mean, median, SD, Q1/Q3/IQR; question-level percentile Bootstrap 95% CIs (2,000 resamples, fixed seed) and Wilson 95% CIs for binary rates / win rates.
+- **Paired inference**: Exact two-sided sign test, Wilcoxon signed-rank test, McNemar test, complete-block Friedman test, Holm multiple-testing correction, standardized effect sizes (Cliff's $\delta$, paired Cohen's $d_z$, OR), and L2-regularized Bradley–Terry rankings.
+- **Agreement & subgroups**: Cohen's $\kappa$, linear & quadratic weighted $\kappa$, Fleiss' $\kappa$, two-way absolute `ICC(A,1)`, and **Krippendorff's $\alpha$ with Bootstrap 95% CI** (handling incomplete block assignments); one-click slicing by `specialty` or custom metadata tags.
+- **Publication figures & zero-black-box bundle**: Auto-generated **Key takeaways**, **6 publication-grade figures** (Means & CI, Heatmap, Likert/Boxplot, A/B Win Matrix, Errors & Safety Harm, Forest Plot) exportable as **SVG** or **300 DPI PNG**, and a research ZIP containing `report.html`, bilingual `methods_*.md`, `statistics.xlsx`, anonymized `data/*.csv`, `protocol_and_metadata.json`, and **`analysis/reproduce_analysis.py`** (run `python analysis/reproduce_analysis.py` with Python 3 + NumPy to independently verify every table and p-value).
+
+---
+
+## Keyboard Shortcuts
+
+Press `?` anywhere in the workbench to view shortcuts alongside the active rubric:
+
+| Shortcut | Action | Shortcut | Action |
 | --- | --- | --- | --- |
-| Were patients more satisfied? | Waits fell by 11 minutes. No satisfaction survey was conducted. | We cannot tell. | 90% were satisfied. |
+| `1–9` / `0` | Select rating option | `Alt + ← / →` | Previous / next task in filter |
+| `N` / `U` | Mark Not applicable / Cannot judge | `F` | Toggle Flag for recheck |
+| `Enter` | Focus rationale / advance criterion | `/` | Search inside answer text |
+| `Shift + Enter` | New line in rationale box | `[` / `]` | Cycle Standard / Reading / Evidence view |
+| `Ctrl + Enter` | Validate & submit current review | `Ctrl + Z` / `Esc` | Undo annotation / exit full screen or modal |
 
-In the preview, select the question column and model answer columns, run the interactive quality check panel for missing rows, duplicates or privacy clues, and verify optional fields such as evidence or image filenames. For multimodal studies, use **Batch import case images (ZIP)** after importing tasks to link PNG/JPEG/WebP files by sample ID or image column (with automatic EXIF/XMP metadata stripping). Confirm your rubric before the first submission or task assignment locks the scoring structure.
+---
 
-If you only have questions, register one or more model services under **API & settings** (including local Ollama), then use the persistent batch generation queue during import with custom system prompts and case context templates, pause/resume controls, and failed-item retries. Each selected model receives one request per question, and remote providers may charge for these requests.
+## Privacy, Security & Boundaries
 
-## Rubrics and team review
+- **Local by default**: Strict blind review, offline translation, EXIF/XMP/IPTC image stripping, and statistical exports never leave your machine. External traffic occurs only when you explicitly configure and authorize a remote model API.
+- **Encrypted backups**: Local SQLite databases and automatic snapshots are unencrypted on disk; to move or archive a study, export a password-protected **AES-256-GCM + scrypt** `.bioreview` backup (verified via dry-run integrity check before download).
+- **Safe research exports**: Default post-unblinding research ZIPs use effective ratings (revisions/adjudication prioritized) and omit raw source files and raw review prose unless explicitly checked. Always review free-text protocols, labels, and small subgroup counts before public sharing.
 
-**Scoring and reading.** Start with a template or choose from 15 built-in criteria and define your own scoring options. For example, rate evidence consistency on a five-point scale and record hallucination as yes or no. You can require reasons for low scores and allow “not applicable” or “cannot judge”. Offline English-to-Chinese translation displays the translation alongside the original without a model API.
+---
 
-**Assignment and return.** Under **多人协作**, enter reviewer IDs and the number of reviewers per task. BioReview balances assignments. Each reviewer receives a separate `.brtask` file, can send a `.brprogress` snapshot and returns a `.brresult` file on completion. Progress reflects the last file the lead imported. Devices do not sync automatically.
+## Project Layout & Development
 
-**Quality checks & adjudication.** Use pre-review calibration gates, embedded repeat tasks, or reference gold scores frozen by the lead. Resolve disagreements with a consensus score, a selected reviewer rating, or by exporting masked third-opinion / Delphi reconsideration packets. Original ratings and agreement statistics remain intact. See [offline review and adjudication (Chinese)](docs/RESEARCH_CN.md).
+```text
+Blind-Review-Workbench/
+├── backend/                  # FastAPI + SQLite API (import QC, batch queues, paired stats, SVG charts, bundle export)
+├── frontend/                 # Vue 3 + TypeScript + Vite UI (4-stage workspace, multimodal workbench, light/dark themes)
+├── scripts/                  # Launchers (setup.ps1, start_macos.command, start_linux.sh) & PyInstaller packaging
+├── tests/                    # 47 backend unit tests (stats accuracy, offline translation, images, jobs, reproduction)
+├── examples/                 # Built-in practice studies and Excel/CSV import templates
+├── docs/                     # Chinese guides, API walkthrough, and screenshots
+└── .github/workflows/        # Cross-platform portable release workflow (Windows / macOS / Linux)
+```
 
-## Read the report
+Run the full local test suite:
 
-Open **报告与成果导出** and choose the file that fits your analysis.
+```bash
+# Backend unit tests (47 tests)
+.venv/bin/python -m unittest discover -s tests -v     # Windows: .venv\Scripts\python.exe
 
-| What you need | Where to find it |
-| --- | --- |
-| Missing scores, means and sample variances for local reviews | **过程清单** · Excel checklist |
-| Reasons, revisions and error annotations | **原始记录** · Full workbook or JSONL, plus long-format CSV for statistical analysis |
-| Individual ratings and adjudication decisions | **多人一致性** · Excel workbook |
-| Model comparisons, safety profile, subgroups & judge validation | **Unblinding & comparison** / **Judge validation** · Excel report, 6 SVG / 300 DPI PNG figures, methods draft and reproducible ZIP with `reproduce_analysis.py` |
+# Frontend type-check, build, and review-flow tests
+npm --prefix frontend run build
+node frontend/test-review-flow.cjs
 
-Paired comparisons use questions both models answered. Check the direction of each metric. Evidence consistency is a mean score, while hallucination is the proportion marked “yes”, where lower is better. The three fictional questions illustrate the analysis and cannot establish how real models perform.
+# Optional Playwright end-to-end UI regression
+.venv/bin/python scripts/test_ui.py
+```
 
-## Data and privacy
+---
 
-The import preview scans locally for potential personal identifiers and model names. After redaction, check the text and attachments manually. Before generating answers or using AI review, verify the service address and your study’s data-sharing permissions.
+## Citation & License
 
-The local database and automatic snapshots are unencrypted. To move a study, export an encrypted `.bioreview` backup from **项目设置与备份 → 项目备份** and restore it under **导入与回收站** on the new device. The research ZIP is for analysis and cannot restore a project.
+If BioReview supports your medical AI evaluation or manuscript, please cite:
 
-[Backups and statistics (Chinese)](docs/V03_CN.md) · [API guide (Chinese)](docs/API_TEST_GUIDE_CN.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+```bibtex
+@software{bioreview_workbench,
+  title   = {BioReview: Local-First Blind-Review Workbench for Medical AI Evaluation},
+  author  = {Xey1H},
+  url     = {https://github.com/Xey1H/Blind-Review-Workbench},
+  license = {Apache-2.0}
+}
+```
 
-Code licensed under [Apache 2.0](LICENSE).
+Issues and pull requests are welcome. Licensed under the [Apache License 2.0](LICENSE).

@@ -48,7 +48,8 @@ for name in ('starter.json',) if reviewer else ('starter.json','clinical.json','
     args+=['--add-data',f'{root/"examples"/name}{os.pathsep}examples']
 for name in () if reviewer else ('metadata.json','README.md','sentencepiece.model','model/config.json','model/model.bin','model/shared_vocabulary.json'):
     path=Path('data/models/en-zh')/name
-    args+=['--add-data',f'{root/path}{os.pathsep}{path.parent}']
+    if (root/path).is_file():
+        args+=['--add-data',f'{root/path}{os.pathsep}{path.parent}']
 subprocess.run(args+[str(root/'scripts/desktop.py')],check=True)
 binary=dist/(name_base+('.exe' if os.name=='nt' else ''))
 target=f'{platform.system()}-{platform.machine()}' + ('-reviewer' if reviewer else '')

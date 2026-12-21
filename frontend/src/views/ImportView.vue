@@ -66,7 +66,7 @@ async function uploadImagesZip(event:Event){
          <div class="checkbox-row"><label v-if="pairwise"><input v-model="balanceAB" type="checkbox"/>{{ui('平衡 A/B 左右位置')}}</label><label><input v-model="randomize" type="checkbox"/>{{ui('随机排列任务和回答')}}</label></div>
         </template>
         <QualityPanel v-if="importMode==='table'"/>
-        <ImportTools v-if="importMode==='table'" :key="preview.token" :pid="selectedId" :preview="preview" :api="api" @running="generating=$event" @clean="preview=$event;importName='redacted.json'"/>
+        <ImportTools v-if="importMode==='table'" :generate-mode="false" :key="preview.token" :pid="selectedId" :preview="preview" :api="api" @running="generating=$event" @clean="preview=$event;importName='redacted.json'"/>
         <details class="flow-details"><summary>{{ui('预览前 ')}}{{Math.min(5,preview.count)}}{{ui(' 行')}}</summary>
          <div class="table-scroll"><table><thead><tr><th v-for="f in preview.fields">{{f}}</th></tr></thead><tbody><tr v-for="r in preview.rows"><td v-for="f in preview.fields">{{r[f]}}</td></tr></tbody></table></div>
         </details>

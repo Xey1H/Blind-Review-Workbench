@@ -5,11 +5,11 @@ const {lang,preview,answerFields,mapping,randomize,balanceAB,pairwise,cleaning,s
 const label=(zh:string,en:string)=>lang.value==='en'?en:zh
 const categories:Record<string,string[]>={missing:['缺失问题或回答','Blank questions or answers'],duplicate:['重复题目或编号','Duplicate question or ID'],identical:['相同回答','Identical answers'],short:['异常短回答','Short answers'],truncated:['疑似截断','Possible truncation']}
 const suggestions:Record<string,string[]>={
- missing:['核对原表中缺失的内容，或启用「跳过空行」，清理无法形成评审任务的记录。','Fill in missing content in the source table or enable Skip blank rows to remove rows without enough material for review.'],
- duplicate:['确认题目相同且回答无冲突时，可启用「合并同题」。重复编号或冲突回答需在原表中修正。','Enable Merge matching questions when questions match and answers do not conflict. Correct duplicate IDs or conflicting answers in the source table.'],
- identical:['核对模型回答是否被重复复制。若是误录，请修正原表后重新上传。','Check whether model answers were copied twice. Correct any mistaken entries and upload the table again.'],
- short:['核对回答是否完整，补全缺失内容后重新上传。','Check whether the answers are complete. Fill in missing content and upload again.'],
- truncated:['核对模型原始输出，补齐截断的回答后重新上传。','Check the original model output, restore truncated answers and upload again.']
+ missing:['勾选下方「跳过空白回答」，导入时自动跳过空白回答和无法形成评审任务的行。','Select Skip blank answers below to automatically skip blank answers and rows without enough review material on import.'],
+ duplicate:['勾选下方「合并同题」，自动合并题目相同且回答无冲突的行。重复编号或冲突回答需修正原表。','Select Merge matching questions below to merge matching rows with compatible answers. Correct duplicate IDs or conflicting answers in the source table.'],
+ identical:['核对是否重复复制了模型回答，修正误录后重新上传。','Check for copied answers, correct any mistaken entries and upload again.'],
+ short:['核对回答是否完整，补全后重新上传。','Check answer completeness, fill in missing content and upload again.'],
+ truncated:['核对模型原始输出，补齐截断内容后重新上传。','Check the original model output, restore missing text and upload again.']
 }
 const count=computed(()=>preview.value!.count*answerFields.value.length*(pairwise.value?(answerFields.value.length-1)/2:1))
 const name=ref(''),templates=ref(JSON.parse(localStorage.getItem('import-mappings')||'{}'))
@@ -20,8 +20,10 @@ function save(){
 function apply(){const data=JSON.parse(JSON.stringify(templates.value[name.value]));mapping.value=data.mapping;answerFields.value=data.answers;pairwise.value=data.pair;balanceAB.value=data.balance;randomize.value=data.shuffle}
 function remove(){
  if(!Object.hasOwn(templates.value,name.value))return
- delete templates.value[name.value]
- localStorage.setItem('import-mappings',JSON.stringify(templates.value))
+ const remaining={...templates.value}
+ delete remaining[name.value]
+ localStorage.setItem('import-mappings',JSON.stringify(remaining))
+ templates.value=remaining
  name.value=''
 }
 function download(format:string){action(async()=>{
@@ -34,15 +36,15 @@ function download(format:string){action(async()=>{
  <p class="muted">{{preview?.questions}} {{label('题','questions')}} · {{answerFields.length}} {{label('模型列','models')}} → {{count}} {{pairwise?'A/B':label('任务','tasks')}} · ≈ {{count*2}} min</p>
  <details class="flow-details panel-card"><summary>{{label('数据质检与清洗','Data quality & cleaning')}}</summary>
   <div class="quality-results">
-   <details v-for="(rows,key) in preview?.quality" :key="key" class="quality-item">
+   <details v-for="(rows,key) in preview?.quality" :key="key" class="quality-item" open>
     <summary><strong>{{categories[String(key)]?.[lang==='en'?1:0]}} · {{rows.length}}</strong><span> ({{rows.slice(0,50).join(', ')}})</span></summary>
     <p>{{suggestions[String(key)]?.[lang==='en'?1:0]}}</p>
-    <button v-if="key==='missing'" class="secondary" :disabled="cleaning.skip_blank" @click="cleaning.skip_blank=true">{{label('跳过空行','Skip blank rows')}}</button>
+    <button v-if="key==='missing'" class="secondary" :disabled="cleaning.skip_blank" @click="cleaning.skip_blank=true">{{label('跳过空白回答','Skip blank answers')}}</button>
     <button v-if="key==='duplicate'" class="secondary" :disabled="cleaning.merge" @click="cleaning.merge=true">{{label('合并同题','Merge matching questions')}}</button>
    </details>
-   <details v-if="preview?.privacy?.total" class="quality-item"><summary><strong>{{label('隐私或模型线索','Privacy or model identifiers')}} · {{preview.privacy.total}}</strong></summary><p>{{label('使用下方的一键脱敏下载保存处理后的表格，或在导入时启用脱敏替换。','Use the redacted download below to save a cleaned table, or enable identifier redaction when importing.')}}</p></details>
+   <details v-if="preview?.privacy?.total" class="quality-item" open><summary><strong>{{label('隐私或模型线索','Privacy or model identifiers')}} · {{preview.privacy.total}}</strong></summary><p>{{label('勾选下方「脱敏替换」，导入时自动脱敏，也可直接下载脱敏表格。','Select Redact identifiers below for automatic redaction on import, or download the redacted table.')}}</p></details>
   </div>
-  <div class="checkbox-row"><label><input type="checkbox" v-model="cleaning.skip_blank"/>{{label('跳过空行','Skip blank rows')}}</label><label><input type="checkbox" v-model="cleaning.merge"/>{{label('合并同题','Merge matching questions')}}</label><label><input type="checkbox" v-model="cleaning.redact"/>{{label('脱敏替换','Redact identifiers')}}</label></div>
+  <div class="checkbox-row"><label><input type="checkbox" v-model="cleaning.skip_blank"/>{{label('跳过空白回答','Skip blank answers')}}</label><label><input type="checkbox" v-model="cleaning.merge"/>{{label('合并同题','Merge matching questions')}}</label><label><input type="checkbox" v-model="cleaning.redact"/>{{label('脱敏替换','Redact identifiers')}}</label></div>
   <div class="button-row"><button v-for="format in ['xlsx','csv']" :key="format" class="secondary" :disabled="busy||!mapping.question" @click="download(format)">{{label('一键脱敏下载','Download redacted')}} · {{format}}</button></div>
  </details>
  <details class="flow-details panel-card"><summary>{{label('映射模板','Mapping templates')}}</summary>

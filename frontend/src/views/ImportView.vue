@@ -8,7 +8,7 @@ import MaterialHistory from '../MaterialHistory.vue'
 import {Upload, Plus, ArrowRight, FileText, CheckCircle2} from 'lucide-vue-next'
 import {useWorkspace} from '../useWorkspace'
 type Obj=Record<string,any>
-const {lang,ui, t, nav, projects, current, taskList, selectedId, busy, importedCount, dragOver, importMode, balanceAB, importErrors, preview, mapping, answerFields, pairwise, randomize, importName, ask, config, api, go, locateTask, fieldLabels, generating, generated, setImportMode, extraKeys, answerCandidates, detected, uploadFile, dropFile, doImport, downloadErrors, uploadAttachment, refreshManager, action}=useWorkspace()
+const {ui, t, current, taskList, selectedId, busy, importedCount, dragOver, importMode, balanceAB, importErrors, preview, mapping, answerFields, pairwise, randomize, importName, ask, api, go, locateTask, fieldLabels, generating, setImportMode, extraKeys, answerCandidates, detected, uploadFile, dropFile, doImport, downloadErrors, uploadAttachment, refreshManager, action}=useWorkspace()
 const zipInput=ref<HTMLInputElement|null>(null)
 const zipResult=ref<{matched_tasks:number,attached_images:number,unmatched:string[]}|null>(null)
 watch(selectedId,()=>{zipResult.value=null})
@@ -33,12 +33,12 @@ async function uploadImagesZip(event:Event){
 <template v-if="current">
 <BenchmarkSuites :key="current.id"/>
       <div v-if="importedCount&&!current.locked" class="notice import-success" role="status">
-       <CheckCircle2 :size="18"/>{{ui('本次新增 ')}}{{importedCount}} {{lang==='en'?'tasks':'条任务'}}
+       <CheckCircle2 :size="18"/>{{ui('本次新增 ')}}{{importedCount}} {{ui('条任务')}}
        <button class="primary" :disabled="busy" @click="go('config')">{{ui('下一步 · 确认评审量表')}}</button>
        <button class="secondary" :disabled="busy" @click="go('workbench')">{{ui('直接开始盲评')}}</button>
       </div>
       <template v-if="!current.locked">
-       <JobPanel v-if="!preview" :key="current.id"/><div class="import-actions">
+       <div class="import-actions">
         <nav class="flow-switch" :aria-label="ui('材料来源')">
          <button :disabled="generating||busy" :aria-pressed="importMode==='table'" @click="setImportMode('table')">{{ui('上传已有问答表')}}</button>
          <button :disabled="generating||busy" :aria-pressed="importMode==='generate'" @click="setImportMode('generate')">{{ui('只有题库 · 生成回答')}}</button>
@@ -65,8 +65,8 @@ async function uploadImagesZip(event:Event){
          </details>
          <div class="checkbox-row"><label v-if="pairwise"><input v-model="balanceAB" type="checkbox"/>{{ui('平衡 A/B 左右位置')}}</label><label><input v-model="randomize" type="checkbox"/>{{ui('随机排列任务和回答')}}</label></div>
         </template>
-        <JobPanel :key="current.id"/><QualityPanel v-if="importMode==='table'"/>
-        <ImportTools :key="preview.token" :generate-mode="importMode==='generate'" :pid="selectedId" :preview="preview" :field="mapping.question" :api="api" @running="generating=$event" @clean="preview=$event;importName='redacted.json'" @generated="generated"/>
+        <QualityPanel v-if="importMode==='table'"/>
+        <ImportTools v-if="importMode==='table'" :key="preview.token" :pid="selectedId" :preview="preview" :api="api" @running="generating=$event" @clean="preview=$event;importName='redacted.json'"/>
         <details class="flow-details"><summary>{{ui('预览前 ')}}{{Math.min(5,preview.count)}}{{ui(' 行')}}</summary>
          <div class="table-scroll"><table><thead><tr><th v-for="f in preview.fields">{{f}}</th></tr></thead><tbody><tr v-for="r in preview.rows"><td v-for="f in preview.fields">{{r[f]}}</td></tr></tbody></table></div>
         </details>
@@ -75,16 +75,17 @@ async function uploadImagesZip(event:Event){
          <button class="primary" :disabled="busy||generating||!mapping.question||!answerFields.length||answerFields.includes(mapping.question)||(pairwise&&(answerFields.length<2||answerFields.length>8))" @click="doImport">{{t('importSubmit')}}<ArrowRight :size="16"/></button>
         </template>
        </div>
+       <JobPanel :key="current.id"/>
       </template>
       <details v-if="!current.locked&&!current.assignment&&!current.revealed_at&&taskList.length" class="flow-details">
-       <summary>{{lang==='en'?'Batch import case images (ZIP)':'批量导入病例影像包（ZIP）'}}</summary>
-       <p class="muted">{{lang==='en'?'PNG, JPEG and WebP · Up to 100 MB and 500 images. Match by image filename in the source table or sample ID (e.g. S001_1.png).':'PNG、JPEG、WebP · 最大 100 MB、500 张影像。按原表影像文件名或样本编号自动关联（如 S001_1.png）。'}}</p>
+       <summary>{{ui('批量导入病例影像包（ZIP）')}}</summary>
+       <p class="muted">{{ui('PNG、JPEG、WebP · 最大 100 MB、500 张影像。按原表影像文件名或样本编号自动关联（如 S001_1.png）。')}}</p>
        <input ref="zipInput" type="file" accept=".zip" hidden :disabled="busy||generating" @change="uploadImagesZip"/>
-       <button class="secondary" :disabled="busy||generating" @click="zipInput?.click()"><Upload :size="16"/>{{lang==='en'?'Upload ZIP':'上传 ZIP'}}</button>
+       <button class="secondary" :disabled="busy||generating" @click="zipInput?.click()"><Upload :size="16"/>{{ui('上传 ZIP')}}</button>
        <div v-if="zipResult" role="status">
-        <p>{{lang==='en'?`Imported ${zipResult.attached_images} images across ${zipResult.matched_tasks} tasks.`:`已关联 ${zipResult.attached_images} 张影像，匹配 ${zipResult.matched_tasks} 条任务。`}}</p>
+        <p>{{ui('已关联 {images} 张影像，匹配 {tasks} 条任务。',{images:zipResult.attached_images,tasks:zipResult.matched_tasks})}}</p>
         <template v-if="zipResult.unmatched.length">
-         <strong>{{lang==='en'?'Unmatched files':'未匹配文件'}} ({{zipResult.unmatched.length}})</strong>
+         <strong>{{ui('未匹配文件')}} ({{zipResult.unmatched.length}})</strong>
          <ul style="max-height:180px;overflow:auto;overflow-wrap:anywhere"><li v-for="(name,index) in zipResult.unmatched" :key="index">{{name}}</li></ul>
         </template>
        </div>

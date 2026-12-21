@@ -15,6 +15,7 @@ let active = true
 const query = () => new URLSearchParams({ basis: basis.value, include_drafts: String(includeDrafts.value) })
 const rows = computed(() => (data.value?.rows || []).filter((r: Obj) => `${r.sample_id} ${r.response_id} ${r.question}`.toLowerCase().includes(search.value.toLowerCase())))
 const number = (v: number | null) => v == null ? '—' : v.toLocaleString('zh-CN', { maximumFractionDigits: 4 })
+const ratingLabel=(rating:Obj)=>Array.isArray(rating.value)?rating.label.split('、').map((label:string)=>localize(label)).join(localize('、')):localize(rating.label)
 const status = (s: string) => localize(({ completed: '已提交', draft: '草稿', unreviewed: '未评审' }[s] || s))
 async function refresh() {
   controller?.abort()
@@ -79,7 +80,7 @@ onBeforeUnmount(() => { active = false; controller?.abort() })
         <p v-else-if="!rows.length" class="checklist-message">{{localize('没有匹配的任务，请调整搜索内容。')}}</p>
         <div v-else class="checklist-table-scroll" tabindex="0" :aria-label="localize('评分清单，可横向滚动')">
           <table class="checklist-table"><caption class="checklist-sr">{{localize('当前项目的人工评分清单')}}</caption><thead><tr><th scope="col">{{localize('样本 / 回答')}}</th><th scope="col">{{localize('状态 / 来源')}}</th><th v-for="m in data.metrics" :key="m.id" scope="col">{{localize(m.name)}}</th></tr></thead><tbody>
-            <tr :style="row.harm==='severe'?{background:'var(--tint)',outline:'1px solid var(--accent)'}:{}" v-for="row in rows.slice(offset,offset+100)" :key="row.id"><th scope="row"><button class="text-button" :title="localize('在工作台打开')" @click="emit('locate',row.id)">{{ row.sample_id }} / {{ row.response_id }}</button><strong v-if="row.harm==='severe'">⚠</strong><span v-if="row.flag">{{localize('待复核 ')}}{{ row.flag_reason }}</span><small v-if="row.seconds!=null">{{row.seconds}}{{localize(' 秒')}}</small></th><td>{{ status(row.status) }}<small v-if="row.basis==='复核评价'">{{localize(row.basis)}}</small><small v-if="row.status==='draft' && row.included">{{localize('已纳入统计')}}</small></td><td v-for="m in data.metrics" :key="m.id"><span>{{localize(row.ratings[m.id].label)}}</span><p v-if="reasons && row.ratings[m.id].reason" class="checklist-reason">{{ row.ratings[m.id].reason }}</p></td></tr>
+            <tr :style="row.harm==='severe'?{background:'var(--tint)',outline:'1px solid var(--accent)'}:{}" v-for="row in rows.slice(offset,offset+100)" :key="row.id"><th scope="row"><button class="text-button" :title="localize('在工作台打开')" @click="emit('locate',row.id)">{{ row.sample_id }} / {{ row.response_id }}</button><strong v-if="row.harm==='severe'">⚠</strong><span v-if="row.flag">{{localize('待复核 ')}}{{ row.flag_reason }}</span><small v-if="row.seconds!=null">{{row.seconds}}{{localize(' 秒')}}</small></th><td>{{ status(row.status) }}<small v-if="row.basis==='复核评价'">{{localize(row.basis)}}</small><small v-if="row.status==='draft' && row.included">{{localize('已纳入统计')}}</small></td><td v-for="m in data.metrics" :key="m.id"><span>{{ratingLabel(row.ratings[m.id])}}</span><p v-if="reasons && row.ratings[m.id].reason" class="checklist-reason">{{ row.ratings[m.id].reason }}</p></td></tr>
           </tbody></table>
         </div>
       </div>

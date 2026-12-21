@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue'
 import {useWorkspace} from './useWorkspace'
-const {lang}=useWorkspace()
+const {lang,ui}=useWorkspace()
 const props=defineProps<{data:Record<string,any>,pid:string,group:string}>()
 const english=ref(lang.value==='en'),kind=ref(''),size=ref(960),font=ref(14),error=ref('')
 const choices=computed(()=>[['means','均值与区间','Means & CI','stats'],['heatmap','热力图','Heatmap','stats'],['box','等级分布与箱线图','Likert & boxplot','stats'],['matrix','胜率矩阵','Win matrix','ab'],['errors','错误与安全','Errors & harm','errors'],['forest','森林图','Forest plot','pairs']].filter(([key,,,field])=>props.data[field]?.length||key==='forest'&&props.data.agreement.length||key==='errors'&&props.data.safety.length))
@@ -29,7 +29,7 @@ async function png(){
 </script>
 <template>
  <details v-if="choices.length" class="publication-figures flow-details panel-card"><summary>{{lang==='en'?'Publication figures':'论文图表'}}</summary>
-  <div class="button-row figure-controls"><select v-model="kind"><option v-for="([id,zh,en],index) in choices" :value="index?id:''">{{english?en:zh}}</option></select><button class="secondary" :aria-pressed="english" @click="english=!english">EN / 中文</button><label>W<input v-model.number.lazy="size" type="number" min="720" max="2400"/></label><label>Aa<input v-model.number.lazy="font" type="number" min="10" max="22"/></label><a class="text-button" :href="url" download="BioReview.svg">SVG</a><button class="primary" @click="png">PNG · 300 DPI</button></div>
+  <div class="button-row figure-controls"><select v-model="kind"><option v-for="([id,zh,en],index) in choices" :value="index?id:''">{{english?en:zh}}</option></select><button class="secondary" :aria-pressed="english" @click="english=!english">{{ui('EN / 中文')}}</button><label>W<input v-model.number.lazy="size" type="number" min="720" max="2400"/></label><label>Aa<input v-model.number.lazy="font" type="number" min="10" max="22"/></label><a class="text-button" :href="url" download="BioReview.svg">SVG</a><button class="primary" @click="png">PNG · 300 DPI</button></div>
   <img ref="image" loading="lazy" :src="url"/><p v-if="error" class="notice warning">{{error}}</p>
  </details>
 </template>

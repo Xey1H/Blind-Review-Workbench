@@ -19,26 +19,77 @@ with conn() as db:
 
 @router.get('/services')
 def services():
-    from .main import get_settings
+    from .main import settings
     with conn() as db:
         saved=[json.loads(row[0]) for row in db.execute("SELECT body FROM settings WHERE id LIKE 'service:%'")]
-    return [dict(get_settings(),id='api',name='Default',roles=[]),*saved]
+    return [dict(settings(),id='api',name='Default',roles=[]),*saved]
 
 def choose(role):
     configs=services()
     return next((item for item in configs if role in item['roles']),configs[0])
 
+def service_config(body):
+    config={key:body.get(key) for key in ('name','provider','model','base_url','temperature','timeout','roles')}
+    if not all(isinstance(config[key],str) and config[key].strip() for key in ('name','provider','model','base_url')) or not re.match(r'^https?://[^/]+',config['base_url']):
+        raise HTTPException(422,'模型服务配置无效')
+    if not isinstance(config['roles'],list) or any(role not in ('generate','evidence','independent') for role in config['roles']):
+        raise HTTPException(422,'模型服务角色无效')
+    try:
+        config['timeout']=float(config['timeout'])
+        config['temperature']=float(config['temperature'])
+    except (ValueError,TypeError,OverflowError):
+        raise HTTPException(422,'超时或Temperature无效')
+    if not 1<=config['timeout']<=300 or not 0<=config['temperature']<=2:
+        raise HTTPException(422,'超时或Temperature无效')
+    return config
+
+def save_service_key(sid,body):
+    from .main import validate_api_key
+    value=body.get('api_key')
+    if value is None or value=='':
+        return
+    key=validate_api_key(value)
+    try:
+        keyring.set_password('BioReview',sid,key)
+    except Exception:
+        raise HTTPException(500,'操作系统密钥库不可用，密钥未保存')
+
 @router.post('/services')
 def register(body:dict):
-    from .main import validate_api_key
-    config={key:body.get(key) for key in ('name','provider','model','base_url','temperature','timeout','roles')}
-    if not all(isinstance(config[key],str) and config[key].strip() for key in ('name','provider','model','base_url')) or not re.match(r'^https?://[^/]+',config['base_url']):raise HTTPException(422,'Invalid service')
-    if not isinstance(config['roles'],list) or not set(config['roles'])<={'generate','evidence','independent'}:raise HTTPException(422,'Invalid roles')
-    if not 1<=float(config['timeout'])<=300 or not 0<=float(config['temperature'])<=2:raise HTTPException(422,'Invalid limits')
+    config=service_config(body)
     config['id']='service:'+uid()
-    if body.get('api_key'):keyring.set_password('BioReview',config['id'],validate_api_key(body['api_key']))
-    with conn() as db:db.execute('INSERT INTO settings VALUES(?,?)',(config['id'],dump(config)))
+    with conn() as db:
+        db.execute('INSERT INTO settings VALUES(?,?)',(config['id'],dump(config)))
+        save_service_key(config['id'],body)
     return config
+
+@router.put('/services/{sid}')
+def update_service(sid:str,body:dict):
+    if not sid.startswith('service:'):
+        raise HTTPException(404,'模型服务不存在')
+    config=service_config(body)
+    config['id']=sid
+    with conn() as db:
+        if not db.execute('UPDATE settings SET body=? WHERE id=?',(dump(config),sid)).rowcount:
+            raise HTTPException(404,'模型服务不存在')
+        # Roll back the configuration update if saving the key fails.
+        save_service_key(sid,body)
+    return config
+
+@router.delete('/services/{sid}')
+def delete_service(sid:str):
+    if not sid.startswith('service:'):
+        raise HTTPException(404,'模型服务不存在')
+    with conn() as db:
+        if not db.execute('DELETE FROM settings WHERE id=?',(sid,)).rowcount:
+            raise HTTPException(404,'模型服务不存在')
+        try:
+            if keyring.get_password('BioReview',sid) is not None:
+                keyring.delete_password('BioReview',sid)
+        except Exception:
+            # Keep the configuration available for retry if keyring cleanup fails.
+            raise HTTPException(500,'无法删除模型服务密钥') from None
+    return {'ok':True}
 
 @router.post('/services/{code}/test')
 async def test_service(code:str):

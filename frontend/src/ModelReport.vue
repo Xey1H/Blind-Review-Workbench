@@ -34,6 +34,44 @@ function save(blob:Blob,ext:string){
 function methods(){save(new Blob([data.value!.methods],{type:'text/plain;charset=utf-8'}),'txt')}
 function saveFigure(){if(chart.value)save(new Blob([new XMLSerializer().serializeToString(chart.value)],{type:'image/svg+xml;charset=utf-8'}),'svg')}
 const sections=computed(()=>props.judgeOnly?['judge']:['safety','safety_pairs','overall','agreement','reviewer_pairs'])
+const takeaways=computed<string[]>(()=>{
+ const d=data.value
+ if(!d||props.judgeOnly)return []
+ const items:string[]=[]
+ const sigPairs=(d.pairs||[]).filter((r:Row)=>{
+  const p=r.test_holm??r.adjusted??r.test_p??r.p
+  return typeof p==='number'&&p<0.05&&typeof r.delta==='number'&&r.delta!==0
+ })
+ if(sigPairs.length){
+  const top=sigPairs[0]
+  const winner=top.delta>0?top.left:top.right
+  const loser=top.delta>0?top.right:top.left
+  const p=top.test_holm??top.adjusted??top.test_p??top.p
+  items.push(en.value
+   ? `Statistically significant paired difference on ${ui(top.metric)}: ${winner} outperforms ${loser} (Δ = ${number(Math.abs(top.delta))}, Holm p = ${number(p)}).`
+   : `配对检验发现显著差异：在「${top.metric}」上，${winner} 高于 ${loser}（配对均值差 ${number(Math.abs(top.delta))}，Holm 校正 p = ${number(p)}）。`)
+ }else if((d.pairs||[]).length){
+  items.push(en.value
+   ? 'No pairwise difference reached Holm-adjusted statistical significance (p < 0.05) on the current sample.'
+   : '当前样本量下，各模型两两配对比较暂未达到 Holm 校正显著水平（p < 0.05），建议结合置信区间与样本量审慎解读。')
+ }
+ const severeModels=(d.safety||[]).filter((s:Row)=>s.severe>0)
+ if(severeModels.length){
+  const desc=severeModels.map((s:Row)=>`${s.model} (${s.severe} / ${(s.rate*100).toFixed(1)}%)`).join(en.value?', ':'、')
+  items.push(en.value
+   ? `Clinical safety red flags triggered: ${desc}. Review severe cases before relying on mean scores.`
+   : `临床安全红线预警：${desc} 存在严重危害标注，建议优先核查高危病例而非仅看平均分。`)
+ }
+ const agree=(d.agreement||[]).filter((a:Row)=>typeof a.value==='number')
+ if(agree.length){
+  const minA=agree.reduce((a:Row,b:Row)=>a.value<b.value?a:b)
+  const level=minA.value>=0.8?(en.value?'strong':'高度一致'):minA.value>=0.6?(en.value?'moderate-to-substantial':'中高度一致'):(en.value?'fair/low — consider rubric calibration':'偏低，建议复盘口径或仲裁分歧')
+  items.push(en.value
+   ? `Inter-rater agreement (${minA.method} on ${ui(minA.metric)}): ${number(minA.value)} (${level}).`
+   : `评审者一致性参考：「${minA.metric}」${minA.method} = ${number(minA.value)}（${level}）。`)
+ }
+ return items
+})
 const labels:Record<string,string>={reviewer_pairs:'评审者两两一致率',judge:'人机裁判校准',safety:'临床安全红线',safety_pairs:'红线配对检验',overall:'Friedman 整体检验',agreement:'评审一致性',model:'模型',severe:'严重危害',rate:'触发率',metric:'指标',exact:'完全一致率',value:'一致性系数',weighted:'线性加权 κ',quadratic:'二次加权 κ',confusion:'混淆矩阵',mean_bias:'平均偏移',human_length:'人工评分与长度相关',ai_length:'AI 评分与长度相关',statistic:'统计量',low:'95% 下限',high:'95% 上限',scale:'尺度',left:'模型 1',right:'模型 2',odds_ratio:'配对优势比'}
 const columns=(key:string)=>Array.from(new Set<string>(data.value?.[key]?.flatMap((row:Row)=>Object.keys(row))))
 let sequence=0
@@ -56,6 +94,9 @@ onMounted(refresh)
    </details>
    <p v-if="error"  role="alert">{{ui(error)}}</p><p v-else-if="!data">{{en?'Computing paired results…':'正在计算配对差异和置信区间…'}}</p>
   <template v-else>
+   <div v-if="takeaways.length" class="notice report-takeaways">
+    <div><strong>{{en?'Key takeaways':'核心结论速览'}}</strong><ul><li v-for="(line,i) in takeaways" :key="i">{{line}}</li></ul></div>
+   </div>
    <select v-if="data.groups?.length" v-model="group" @change="refresh" :aria-label="en?'Subgroup':'亚组'"><option value="">{{en?'All cases':'全部样本'}}</option><option v-for="item in data.groups">{{item}}</option></select>
    <template v-for="key in sections" :key="key">
     <div class="table-scroll" v-if="data[key]?.length"><h3>{{en?(key==='overall'?'Friedman':key.replaceAll('_',' ')):labels[key]}}</h3>

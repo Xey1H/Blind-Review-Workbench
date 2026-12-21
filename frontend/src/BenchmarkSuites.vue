@@ -18,8 +18,9 @@ function load(){action(async()=>{
 })}
 </script>
 <template>
- <details v-if="current&&(taskList.length||!current.locked&&(suites.length||history.length))" class="form-panel flow-details panel-card">
-  <summary>{{label('本地标准评测集','Benchmark suites')}}</summary>
+ <details v-if="current" class="form-panel flow-details panel-card">
+  <summary>{{label('本地标准评测集','Benchmark suites')}}<span v-if="suites.length"> · {{suites.length}}</span></summary>
+  <p v-if="!taskList.length&&!suites.length&&!history.length" class="muted">{{label('导入题目后可在此保存为本地标准评测集，供后续新模型回归盲评复用。','Import tasks first to save them as a reusable local benchmark suite for future model regressions.')}}</p>
   <div class="button-row" v-if="taskList.length"><input v-model="name" :placeholder="label('题集名称','Suite name')" maxlength="100"/><button class="secondary" :disabled="busy||!name.trim()" @click="save">{{label('仅保存题目与材料','Save cases only')}}</button></div>
   <div class="button-row" v-if="!current.locked&&suites.length"><select v-model="selected" :aria-label="label('本地标准评测集','Benchmark suites')"><option v-for="suite in suites" :key="suite.id" :value="suite.id">{{suite.name}} · {{suite.count}}</option></select><button class="secondary" :disabled="busy||!selected" @click="load">{{label('载入题库','Load cases')}}</button></div>
   <div v-if="!current.locked&&history.length" class="form-grid panel-row"><label :class="{span2:!anchorSource}">{{label('历史锚题 · 同源题目比例','Historical anchors · matched cases %')}}<select v-model="anchorSource"><option value="">—</option><option v-for="source in history" :key="source.id" :value="source.id">{{source.name}}</option></select></label><label v-if="anchorSource">%<input v-model.number="anchorPercent" type="number" min="1" max="100"/></label></div>

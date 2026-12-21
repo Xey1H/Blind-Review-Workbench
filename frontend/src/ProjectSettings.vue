@@ -29,6 +29,15 @@ function backup(){
   password.value='';repeatPassword.value=''
  })
 }
+function unlock(){
+ run(async()=>{
+  if(!await confirm('解锁材料与量表','解锁后可补充导入新模型或调整量表。系统会先自动保存一份本机快照；仅适用于尚未分发任务包和未揭盲的本地项目。','确认解锁'))return
+  const updated=await props.api(base+'/unlock',{method:'POST'})
+  emit('updated',updated)
+  status.value='已解锁，可继续补充导入或修改量表'
+  await reload()
+ })
+}
 onMounted(()=>run(reload))
 </script>
 <template>
@@ -48,6 +57,11 @@ onMounted(()=>run(reload))
      </form>
     </section>
     <section v-else class="form-panel"><h2>{{project.name}}</h2><p>{{localize('任务包已指定评审者 ')}}{{project.reviewer_id}}</p></section>
+    <details v-if="project.locked&&!project.revealed_at&&!project.assignment&&!project.allocation&&!project.issued" class="flow-details">
+     <summary>{{localize('解锁材料与量表（补充导入或修正配置）')}}</summary>
+     <p class="muted">{{localize('仅在尚未分发多人任务包且未揭盲前可用。解锁前系统会自动保存本机快照，已填写的评分记录会保留。')}}</p>
+     <div class="manager-actions"><button class="secondary" @click="unlock">{{localize('解锁项目结构')}}</button></div>
+    </details>
     <details v-if="!project.assignment" class="flow-details"><summary>{{localize('复制项目')}}</summary>
      <p>{{localize('保留量表和书签，不复制评分、附件和协作记录。')}}</p>
      <div class="manager-actions"><select v-model="mode" :aria-label="localize('复制范围')"><option value="template">{{localize('仅配置')}}</option><option value="materials">{{localize('配置与全部任务')}}</option><option value="pilot">{{localize('抽样预评审')}}</option></select>

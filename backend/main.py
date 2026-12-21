@@ -148,6 +148,19 @@ def create_project(body:ProjectIn):
     save_project(p); audit(p['id'],'create'); return p
 @app.get('/api/projects/{pid}')
 def get_project(pid:str): return public_project(project(pid))
+@app.post('/api/projects/{pid}/unlock')
+def unlock_project(pid:str):
+    p=project(pid)
+    editable(p)
+    if p.get('assignment') or p.get('allocation') or packages(pid):
+        raise HTTPException(409,'已分发任务包的项目不可解锁 / Cannot unlock after distributing assignments')
+    if not p.get('locked'):
+        return public_project(p)
+    checkpoint(pid)
+    p['locked']=False
+    save_project(p)
+    audit(pid,'unlock')
+    return public_project(p)
 @app.patch('/api/projects/{pid}')
 def patch_project(pid:str,body:dict):
     p=project(pid)

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-const {ui:localize}=useWorkspace()
 import {useWorkspace} from './useWorkspace'
-import {computed,ref,watch,onBeforeUnmount} from 'vue'
+import {ref,onBeforeUnmount} from 'vue'
+const {ui:localize}=useWorkspace()
 type Row=Record<string,any>
-const props=defineProps<{pid:string,generateMode:boolean,preview:Row,field?:string,api:(path:string,init?:RequestInit)=>Promise<any>}>()
-const emit=defineEmits(['clean','generated','running'])
+const props=defineProps<{pid:string,preview:Row,api:(path:string,init?:RequestInit)=>Promise<any>}>()
+const emit=defineEmits(['clean','running'])
 const path='/projects/'+props.pid
 const identity=ref(true),working=ref(false),error=ref('')
 let disposed=false

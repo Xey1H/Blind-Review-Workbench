@@ -56,13 +56,13 @@ async function remove(id: string) {
     </div>
     <ul v-if="modelValue.length" class="bookmark-editor-list">
       <li v-for="(b,index) in modelValue" :key="b.id" class="bookmark-editor-row">
-        <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="localize('打开书签 {name}（新标签页）',{name:b.name})">
-          <strong>{{ b.name }}</strong><span>{{ b.url }}</span>
+        <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="localize('打开书签 {name}（新标签页）',{name:localize(b.name)})">
+          <strong>{{localize(b.name)}}</strong><span>{{ b.url }}</span>
         </a>
         <div class="bookmark-row-actions"><button type="button" :disabled="index===0" :aria-label="localize('上移书签')" @click="reorder(index,-1)"><ArrowUp :size="16"/></button><button type="button" :disabled="index===modelValue.length-1" :aria-label="localize('下移书签')" @click="reorder(index,1)"><ArrowDown :size="16"/></button>
-          <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="localize('跳转 {name}',{name:b.name})" :title="localize('新标签页打开')"><ExternalLink :size="16"/></a>
-          <button type="button" :aria-label="localize('编辑书签 {name}',{name:b.name})" :title="localize('编辑')" @click="edit(b, $event)"><Pencil :size="16"/></button>
-          <button type="button" :aria-label="localize('删除书签 {name}',{name:b.name})" :title="localize('删除')" @click="remove(b.id)"><Trash2 :size="16"/></button>
+          <a :href="b.url" target="_blank" rel="noopener noreferrer" :aria-label="localize('跳转 {name}',{name:localize(b.name)})" :title="localize('新标签页打开')"><ExternalLink :size="16"/></a>
+          <button type="button" :aria-label="localize('编辑书签 {name}',{name:localize(b.name)})" :title="localize('编辑')" @click="edit(b, $event)"><Pencil :size="16"/></button>
+          <button type="button" :aria-label="localize('删除书签 {name}',{name:localize(b.name)})" :title="localize('删除')" @click="remove(b.id)"><Trash2 :size="16"/></button>
         </div>
       </li>
     </ul>

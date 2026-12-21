@@ -472,7 +472,7 @@ watch(page,async(v,old)=>{if(old==='workbench')toast.value='';if(v!=='workbench'
 const removeRouteGuard=router.beforeEach(async(to,from)=>{
  if(to.fullPath===from.fullPath)return
  if(generating.value&&page.value==='import'){
-  const leave=await ask({title:'停止生成并离开？',message:'离开后将丢失当前生成进度，已发出的请求可能仍会计费。',confirmLabel:'停止并离开'})
+  const leave=await ask({title:'正在脱敏，是否离开？',message:'脱敏处理正在进行，离开后可能需要重新选择文件。',confirmLabel:'离开'})
   if(leave===null)return false
  }
  if(page.value==='config'&&configDirty.value){

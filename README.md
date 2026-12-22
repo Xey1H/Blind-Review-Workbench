@@ -101,7 +101,7 @@ cd Blind-Review-Workbench
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-# 如果校园网较慢、暂不需要 148 MB 离线翻译模型，可加 -SkipTranslation：
+# 暂不需要 148 MB 离线翻译模型时，可加 -SkipTranslation：
 # powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1 -SkipTranslation
 
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1

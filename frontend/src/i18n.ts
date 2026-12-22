@@ -818,7 +818,6 @@ export const interfaceLabels:Record<string,string>={
  "人机独立评价（医生提交后锁定原始评分）": "Independent human and AI (lock original ratings after submission)",
  "结果独立保存，不覆盖人工评分。": "Results are stored separately. Human ratings are preserved.",
  "项目阅读与标注": "Reading & annotation",
- "加载虚构示例": "Load fictional examples",
  "加载示例项目": "Load sample projects",
  "已完成全部 ": "Completed all ",
  "继续查看评价": "Continue reviewing",

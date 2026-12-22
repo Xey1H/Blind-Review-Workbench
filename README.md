@@ -85,26 +85,9 @@
 
 ## 快速开始
 
-### 方式一：免安装便携版（推荐给临床评审者）
+BioReview 仅提供**完整源码版本**，以确保每位使用者都能体验全部功能（包含内置顶刊盲评示例、本机离线英译中、病例影像灯箱、多人协作仲裁与完整统计复现包）。
 
-如果你只需要打开别人发来的 `.brtask` 任务包进行盲评，或不想配置 Python/Node 环境，可直接使用单文件可执行版：
-
-- **从 GitHub Releases 下载**（发布 tag `v*` 后由 [GitHub Actions](.github/workflows/release.yml) 自动构建）：
-  - `BioReview-<平台>`：完整研究版（包含导入、分配、统计与导出）。
-  - `BioReview-Reviewer-<平台>`：轻量评审端（约 38 MB，仅保留导入 `.brtask`、盲评打分、复核与导出 `.brresult` / `.brprogress`）。
-- **自行在本地打包单文件版**：
-  ```bash
-  # 先完成下方依赖安装和前端构建，并安装 PyInstaller
-  python -m pip install pyinstaller
-  python scripts/build_desktop.py             # 构建完整版 -> release/BioReview(.exe)
-  python scripts/build_desktop.py --reviewer  # 构建轻量评审端 -> release/BioReview-Reviewer(.exe)
-  ```
-
-双击可执行文件后会自动在 `127.0.0.1` 启动本地服务并打开浏览器，数据保存在系统用户应用目录中（Windows `%LOCALAPPDATA%\BioReview`，macOS `~/Library/Application Support/BioReview`，Linux `~/.local/share/BioReview`）。
-
-### 方式二：源码一键启动（适合研究者与二次开发）
-
-需要本机已安装 **Python 3.11+** 和 **Node.js 20+**（含 `npm`）。首次安装需要联网拉取依赖。
+需要本机已安装 **Python 3.11+** 和 **Node.js 20+**（含 `npm`），仅首次安装依赖时需要联网。你可以通过 `git clone` 获取，或直接从 [GitHub Releases](https://github.com/Xey1H/Blind-Review-Workbench/releases) 下载对应版本的完整源码压缩包解压：
 
 ```sh
 git clone https://github.com/Xey1H/Blind-Review-Workbench.git
@@ -154,13 +137,13 @@ bash scripts/start_linux.sh
 
 </details>
 
-> 运行期间请保持终端窗口开启，按 `Ctrl+C` 停止服务。Windows 已完成完整实机验证；macOS 与 Linux 已提供对应一键启动脚本与 GitHub Actions 构建配置。
+> 运行期间请保持终端窗口开启，按 `Ctrl+C` 停止服务。Windows 已完成完整实机验证；macOS 与 Linux 已提供对应一键启动脚本并在 GitHub Actions 完成跨平台测试验证。
 
 ---
 
 ## 3 分钟上手内置练习
 
-首次打开软件，首页自带虚构练习项目 **「从摘要到结论 · 证据盲评」**（3 道题 × 2 个模型 = 6 条任务，前 4 条附示范评分，直接从第 5 条开始），无需准备病例或配置 API：
+首次打开软件，首页自带练习项目 **「从摘要到结论 · 证据盲评」**（3 道题 × 2 个模型 = 6 条任务，前 4 条附示范评分，直接从第 5 条开始），无需准备病例或配置 API；此外点击「新建项目 → 加载示例项目」还可一键加载两套基于真实顶刊公开摘要构建的匿名双模型盲评示例：**Nature Medicine (2025) · SMART 试验盲评** 与 **JAMA Network Open (2024) · LLM 诊断推理 RCT**：
 
 1. **打开工作台**：点击该项目进入工作空间，高亮卡片会提示「继续练习 · 剩余 2 条」。
 2. **核对证据并评分**：左栏阅读虚构摘要，中栏检查回答是否存在编造，划词添加错误标注；右栏用数字键选分、`Enter` 写理由并推进、`Ctrl+Enter` 提交。
@@ -261,11 +244,11 @@ bash scripts/start_linux.sh
 Blind-Review-Workbench/
 ├── backend/                  # FastAPI + SQLite 后端（导入清洗、多模型队列、统计检验、SVG 图表与复现包）
 ├── frontend/                 # Vue 3 + TypeScript + Vite 前端（四阶段工作区、多模态工作台、双主题）
-├── scripts/                  # 三端启动脚本（setup.ps1 / start_macos.command / start_linux.sh）与 PyInstaller 打包
+├── scripts/                  # 三端一键安装与启动脚本（setup.ps1 / start_macos.command / start_linux.sh）
 ├── tests/                    # 47 项后端单元测试（含离线翻译、多格式影像、统计精度与复现脚本验证）
-├── examples/                 # 内置练习数据与 Excel/CSV 导入模板
+├── examples/                 # 内置练习数据、真实顶刊盲评示例与 Excel/CSV 导入模板
 ├── docs/                     # 中文使用指南、协作仲裁规范、API 指南与界面截图
-└── .github/workflows/        # Windows / macOS / Linux 三端便携包自动构建发布流水线
+└── .github/workflows/        # Windows / macOS / Linux 三端测试验证与 Release 发布流水线
 ```
 
 运行全量本地验证：

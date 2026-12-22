@@ -1,4 +1,4 @@
-name: Build Portable Releases
+name: Verify & Publish Release
 
 on:
   push:
@@ -10,20 +10,11 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  verify:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            platform_id: windows-x64
-            ext: .exe
-          - os: macos-latest
-            platform_id: macos-arm64
-            ext: ""
-          - os: ubuntu-latest
-            platform_id: linux-x64
-            ext: ""
+        os: [windows-latest, macos-latest, ubuntu-latest]
 
     runs-on: ${{ matrix.os }}
 
@@ -46,7 +37,7 @@ jobs:
       - name: Install dependencies & build frontend
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r backend/requirements.txt pyinstaller
+          python -m pip install -r backend/requirements.txt
           npm --prefix frontend ci
           npm --prefix frontend run build
 
@@ -55,38 +46,12 @@ jobs:
           node frontend/test-review-flow.cjs
           python -m unittest discover -s tests -v
 
-      - name: Build portable executables (Full & Reviewer)
-        run: |
-          python scripts/build_desktop.py
-          python scripts/build_desktop.py --reviewer
-
-      - name: Rename release artifacts
-        shell: bash
-        run: |
-          mkdir -p artifacts
-          cp "release/BioReview${{ matrix.ext }}" "artifacts/BioReview-${{ matrix.platform_id }}${{ matrix.ext }}"
-          cp "release/BioReview-Reviewer${{ matrix.ext }}" "artifacts/BioReview-Reviewer-${{ matrix.platform_id }}${{ matrix.ext }}"
-          cp release/*.sha256 artifacts/ || true
-
-      - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: bioreview-${{ matrix.platform_id }}
-          path: artifacts/*
-
   publish-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: verify
     runs-on: ubuntu-latest
     steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: dist-all
-          merge-multiple: true
-
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: dist-all/*

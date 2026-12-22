@@ -85,25 +85,9 @@ Running a human evaluation of medical LLMs in spreadsheets usually breaks down a
 
 ## Quick Start
 
-### Option A: Portable Executables (Zero Setup, Ideal for Clinical Reviewers)
+BioReview is distributed as the **complete source project** so every user gets the full workbench experience—including real top-tier journal blind-review demos, local offline EN→ZH translation, case-level imaging, offline adjudication, and reproducible statistics bundles.
 
-For clinicians who simply want to open a `.brtask` assignment without installing Python or Node.js:
-
-- **Download from GitHub Releases** (automatically built on `v*` tags via [GitHub Actions](.github/workflows/release.yml) for Windows, macOS Apple Silicon, and Linux):
-  - `BioReview-<platform>`: Full study workstation (import, distribution, statistics, exports).
-  - `BioReview-Reviewer-<platform>`: Lightweight reviewer client (~38 MB; open `.brtask`, blind review, recheck, and return `.brresult` / `.brprogress`).
-- **Build portable binaries locally**:
-  ```bash
-  python -m pip install pyinstaller
-  python scripts/build_desktop.py             # Full app -> release/BioReview(.exe)
-  python scripts/build_desktop.py --reviewer  # Reviewer app -> release/BioReview-Reviewer(.exe)
-  ```
-
-Double-clicking starts the local loopback server and opens your browser automatically. Data is stored in standard per-user app directories (`%LOCALAPPDATA%\BioReview` on Windows, `~/Library/Application Support/BioReview` on macOS, `~/.local/share/BioReview` on Linux).
-
-### Option B: Source Checkout (One-Command Launchers)
-
-Requires **Python 3.11+** and **Node.js 20+** (with `npm`). Internet access is only needed during initial dependency setup.
+Requires **Python 3.11+** and **Node.js 20+** (with `npm`). Internet access is only needed during initial dependency setup. Clone the repository or download the full source archive from [GitHub Releases](https://github.com/Xey1H/Blind-Review-Workbench/releases):
 
 ```sh
 git clone https://github.com/Xey1H/Blind-Review-Workbench.git
@@ -153,13 +137,13 @@ Opens [http://127.0.0.1:8765](http://127.0.0.1:8765/). You can install the optio
 
 </details>
 
-> Keep the terminal open while reviewing and press `Ctrl+C` to stop. Windows has been tested end-to-end on local hardware; macOS and Linux ship with dedicated launchers and GitHub Actions release workflows.
+> Keep the terminal open while reviewing and press `Ctrl+C` to stop. Windows has been tested end-to-end on local hardware; macOS and Linux ship with dedicated launchers and cross-platform CI verification on GitHub Actions.
 
 ---
 
 ## 3-Minute Built-In Walkthrough
 
-BioReview ships with a ready-to-score fictional study (**From abstract to conclusion · Evidence blind review**, 3 questions × 2 models = 6 tasks, 4 pre-scored with examples):
+BioReview ships with a ready-to-score starter study (**From abstract to conclusion · Evidence blind review**, 3 questions × 2 models = 6 tasks, 4 pre-scored with examples), plus two real top-tier journal demos (**Nature Medicine (2025) · SMART trial** and **JAMA Network Open (2024) · LLM Diagnostic Reasoning RCT**) available under **New project → Load sample projects**:
 
 1. Open the study and click the highlighted **Continue practice** card to jump straight to the remaining 2 tasks.
 2. Check the abstract on the left against the anonymous answer in the center, highlight unsupported claims, rate each criterion with number keys + `Enter`, and press `Ctrl+Enter` to submit.
@@ -255,11 +239,11 @@ Press `?` anywhere in the workbench to view shortcuts alongside the active rubri
 Blind-Review-Workbench/
 ├── backend/                  # FastAPI + SQLite API (import QC, batch queues, paired stats, SVG charts, bundle export)
 ├── frontend/                 # Vue 3 + TypeScript + Vite UI (4-stage workspace, multimodal workbench, light/dark themes)
-├── scripts/                  # Launchers (setup.ps1, start_macos.command, start_linux.sh) & PyInstaller packaging
+├── scripts/                  # One-command setup & launchers (setup.ps1, start_macos.command, start_linux.sh)
 ├── tests/                    # 47 backend unit tests (stats accuracy, offline translation, images, jobs, reproduction)
-├── examples/                 # Built-in practice studies and Excel/CSV import templates
+├── examples/                 # Built-in practice studies, real top-tier journal demos, and Excel/CSV templates
 ├── docs/                     # Chinese guides, API walkthrough, and screenshots
-└── .github/workflows/        # Cross-platform portable release workflow (Windows / macOS / Linux)
+└── .github/workflows/        # Cross-platform CI verification & GitHub Release workflow (Windows / macOS / Linux)
 ```
 
 Run the full local test suite:
